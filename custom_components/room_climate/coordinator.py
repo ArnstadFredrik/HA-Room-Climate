@@ -22,7 +22,7 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import Event, HomeAssistant, callback
-from homeassistant.helpers import entity_registry
+from homeassistant.helpers import device_registry, entity_registry
 from homeassistant.helpers.event import (
     async_call_later,
     async_track_state_change_event,
@@ -31,6 +31,7 @@ from homeassistant.helpers.event import (
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    CONF_AREA_ID,
     CONF_CLIMATE_ENTITIES,
     CONF_DAYNIGHT_ENTITY,
     CONF_NAME,
@@ -75,7 +76,7 @@ class RoomClimateCoordinator:
             global_conf.get(CONF_PRESENCE_ENTITY, ""),
             self.sleep_entity(),
             global_conf.get(CONF_DAYNIGHT_ENTITY, ""),
-            *self._options().get(CONF_CLIMATE_ENTITIES, []),
+            *self.target_entities(),
         ):
             if entity_id:
                 track_entities.append(entity_id)
@@ -115,6 +116,42 @@ class RoomClimateCoordinator:
             reg.async_get_entity_id("switch", DOMAIN, f"{DOMAIN}_{self.entry.entry_id}_override")
             or ""
         )
+
+    def target_entities(self) -> list[str]:
+        """Entitetene styringen gjelder (brukes for tilstandssjekk/dedup).
+
+        Eksplisitte klima-entities har forrang; ellers alle climate-entities
+        i rommets område (direkte eller via enhet).
+        """
+        explicit = self._options().get(CONF_CLIMATE_ENTITIES) or []
+        if explicit:
+            return list(explicit)
+        area_id = self._options().get(CONF_AREA_ID, "")
+        if not area_id:
+            return []
+        er = entity_registry.async_get(self.hass)
+        dr = device_registry.async_get(self.hass)
+        out = []
+        for ent in er.entities.values():
+            if ent.domain != "climate" or ent.disabled_by:
+                continue
+            in_area = ent.area_id == area_id
+            if not in_area and ent.device_id:
+                dev = dr.async_get(ent.device_id)
+                in_area = dev is not None and dev.area_id == area_id
+            if in_area:
+                out.append(ent.entity_id)
+        return sorted(out)
+
+    def target_service_data(self) -> dict[str, Any]:
+        """Mål for service-kall: entiteter eksplisitt, ellers hele området."""
+        explicit = self._options().get(CONF_CLIMATE_ENTITIES) or []
+        if explicit:
+            return {"entity_id": list(explicit)}
+        area_id = self._options().get(CONF_AREA_ID, "")
+        if area_id:
+            return {"area_id": area_id}
+        return {}
 
     def override_active(self) -> bool:
         """Global override-bryter ELLER dette rommets egen bryter."""
@@ -223,8 +260,16 @@ class RoomClimateCoordinator:
         temp = self.profile_temperature(profile)
         mode = self.profile_hvac_mode(profile)
         room = options.get(CONF_NAME, self.entry.entry_id)
+        service_target = self.target_service_data()
+        if not service_target:
+            _LOGGER.warning(
+                "%s: ingen klima-entities og ikke koblet til et område — ingenting å styre",
+                room,
+            )
+            return
+        entities = self.target_entities()
 
-        for entity_id in options.get(CONF_CLIMATE_ENTITIES, []):
+        for entity_id in entities:
             state = self.hass.states.get(entity_id)
             if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
                 _LOGGER.warning("%s: %s er utilgjengelig — hopper over", room, entity_id)
@@ -246,11 +291,15 @@ class RoomClimateCoordinator:
             self.expected_temp[entity_id] = temp
             if len(data) > 1:
                 _LOGGER.info(
-                    "%s: setter %s → temp=%s modus=%s", room, entity_id, temp, mode
+                    "%s: setter %s → temp=%s modus=%s",
+                    room,
+                    entity_id,
+                    temp,
+                    mode,
                 )
                 self.hass.async_create_task(
                     self.hass.services.async_call(
-                        "climate", "set_temperature", data, blocking=False
+                        "climate", "set_temperature", {**service_target, **data}, blocking=False
                     )
                 )
 

@@ -80,7 +80,7 @@ class RoomClimateConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         mode=selector.SelectSelectorMode.DROPDOWN,
                     )
                 ),
-                vol.Required(CONF_CLIMATE_ENTITIES): selector.EntitySelector(
+                vol.Optional(CONF_CLIMATE_ENTITIES): selector.EntitySelector(
                     selector.EntitySelectorConfig(domain="climate", multiple=True)
                 ),
             }
@@ -126,7 +126,10 @@ class RoomClimateOptionsFlow(config_entries.OptionsFlow):
             return {"suggested_value": current.get(key, fallback)}
 
         fields = {
-            vol.Optional(CONF_CLIMATE_ENTITIES, description=suggested(CONF_CLIMATE_ENTITIES)): selector.EntitySelector(
+            vol.Optional(
+                CONF_CLIMATE_ENTITIES,
+                description=suggested(CONF_CLIMATE_ENTITIES),
+            ): selector.EntitySelector(
                 selector.EntitySelectorConfig(domain="climate", multiple=True)
             ),
             vol.Optional(CONF_PRESENCE_ENTITY, description=suggested(CONF_PRESENCE_ENTITY)): selector.EntitySelector(

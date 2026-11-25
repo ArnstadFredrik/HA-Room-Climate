@@ -21,7 +21,7 @@ from homeassistant.components.lovelace import _register_panel
 from homeassistant.components.lovelace import const as lovelace_const
 from homeassistant.components.lovelace.dashboard import DashboardsCollection, LovelaceStorage
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import area_registry, entity_registry, floor_registry
+from homeassistant.helpers import area_registry, device_registry, entity_registry, floor_registry
 
 from .const import CONF_AREA_ID, CONF_CLIMATE_ENTITIES, CONF_NAME, DOMAIN, PROFILES
 
@@ -81,6 +81,29 @@ def _grid(*cards: list[dict]) -> dict:
     return {"type": "grid", "cards": [c for c in cards if c]}
 
 
+def _climate_for_room(hass: HomeAssistant, merged: dict) -> list[str]:
+    """Klima-entities for et rom: eksplisitt valgte, ellers alle i området."""
+    explicit = merged.get(CONF_CLIMATE_ENTITIES) or []
+    if explicit:
+        return list(explicit)
+    area_id = merged.get(CONF_AREA_ID, "")
+    if not area_id:
+        return []
+    er = entity_registry.async_get(hass)
+    dr = device_registry.async_get(hass)
+    out = []
+    for ent in er.entities.values():
+        if ent.domain != "climate" or ent.disabled_by:
+            continue
+        in_area = ent.area_id == area_id
+        if not in_area and ent.device_id:
+            dev = dr.async_get(ent.device_id)
+            in_area = dev is not None and dev.area_id == area_id
+        if in_area:
+            out.append(ent.entity_id)
+    return sorted(out)
+
+
 def _build_views(hass: HomeAssistant) -> list[dict]:
     """Bygg hovedside + én sections-visning per rom + innstillinger."""
     entries = [e for e in hass.config_entries.async_entries(DOMAIN) if not e.disabled_by]
@@ -101,7 +124,7 @@ def _build_views(hass: HomeAssistant) -> list[dict]:
                 "name": merged.get(CONF_NAME, entry.title),
                 "path": _slug(merged.get(CONF_NAME, entry.title)),
                 "floor": floor_name,
-                "climate": merged.get(CONF_CLIMATE_ENTITIES, []),
+                "climate": _climate_for_room(hass, merged),
                 "numbers": _number_entities(hass, entry.entry_id),
                 "override": _room_override_entity(hass, entry.entry_id),
             }

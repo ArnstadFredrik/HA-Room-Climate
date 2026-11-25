@@ -12,7 +12,7 @@ Custom integration som styrer eksisterende climate-entities per rom/sone etter p
   - Presence-entity (person/binary_sensor) → `Borte` når away, ellers Hjemme-sporet.
   - Søvn-sensor (på = natt) → velger `Natt` eller `Dag` når hjemme.
   - Prioritet: `Borte` > `Natt`/`Dag`. Ingen søvn-sensor → `Hjemme`-profilen gjelder døgnet rundt.
-- **Climate-entities per rom:** multi-select i config. Scheduler setter temperatur (og ev. modus) på alle valgte.
+- **Klima-entities valgfritt:** velger du ingen, styres hele området (`climate.set_temperature` med `area_id`) — forutsetter at entitetene ligger i riktig område og er kjent i entity-registry (ekte integrasjoner: ja; YAML-entities må ha unique_id). Eksplisitt valgte entities overstyrer området.
 - **Override-bryter (global):** integrasjonen lager `switch.room_climate_override` — når PÅ står all styring helt stille, ingen kommandoer uansett profil. Per-rom override kommer senere (M3).
 - **Eget dashboard:** integrasjonen oppretter et Lovelace-dashboard («Room Climate») som viser rom gruppert etter etasjer (fra area/floor-registry), med termostat-kort per rom og profiloppsett. Dashboardet oppdateres når rom legges til/fjernes.
 

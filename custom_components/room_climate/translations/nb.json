@@ -13,7 +13,7 @@
         "title": "Legg til rom",
         "data": {
           "name": "Rom (velg fra områder, eller skriv inn)",
-          "climate_entities": "Klima-entities som styres"
+          "climate_entities": "Klima-entities som styres (valgfritt — tomt = alle i området)"
         }
       }
     }
@@ -35,7 +35,7 @@
       "init": {
         "title": "Rominnstillinger",
         "data": {
-          "climate_entities": "Klima-entities som styres",
+          "climate_entities": "Klima-entities som styres (valgfritt — tomt = alle i området)",
           "presence_entity": "Presence-sensor for dette rommet (tom = arver global)",
           "daynight_entity": "Søvn-sensor for dette rommet (tom = arver global, på = natt)",
           "override_duration": "Pause i minutter etter manuell endring",
