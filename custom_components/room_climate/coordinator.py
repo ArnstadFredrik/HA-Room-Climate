@@ -1,0 +1,281 @@
+"""Koordinator: beregner aktiv profil per rom og utfører den mot klima-entities.
+
+Utførelsen er dedup-is på to nivåer:
+1. Kommandoer sendes bare når ønsket (modus, temperatur) skiller seg fra det
+   som sist ble sendt for entiteten — minutt-ticker og gjentatte trigger-
+   hendelser gir derfor ingen service-kall.
+2. Før kall sjekkes entitetens faktiske tilstand, så vi aldri sender en
+   identisk kommando på nytt.
+
+Manuell endring (M3): temperatur-endring på en styrt entitet som ikke
+kommer fra oss (vi husker forventet temperatur per entitet) pauser automatisk
+styring for ROMMET i konfigurerbar tid. Når pausen utløper, gjenopprettes den
+aktive profilen. Override-bryter per rom (eller global) stopper all styring.
+"""
+
+from __future__ import annotations
+
+import logging
+from datetime import timedelta
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.helpers import entity_registry
+from homeassistant.helpers.event import (
+    async_call_later,
+    async_track_state_change_event,
+    async_track_time_interval,
+)
+from homeassistant.util import dt as dt_util
+
+from .const import (
+    CONF_CLIMATE_ENTITIES,
+    CONF_DAYNIGHT_ENTITY,
+    CONF_NAME,
+    CONF_OVERRIDE_DURATION,
+    CONF_PRESENCE_ENTITY,
+    DEFAULT_OVERRIDE_DURATION,
+    DOMAIN,
+    OVERRIDE_ENTITY_ID,
+    PRESENCE_AWAY_STATES,
+    PROFILE_AWAY,
+    PROFILE_DAY,
+    PROFILE_HOME,
+    PROFILE_NIGHT,
+    PROFILE_OVERRIDE,
+    SLEEP_NIGHT_STATE,
+)
+
+_LOGGER = logging.getLogger(__name__)
+
+TICK_INTERVAL = timedelta(minutes=1)
+
+
+class RoomClimateCoordinator:
+    """Én instans per rom-entry."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+        self.hass = hass
+        self.entry = entry
+        self.active_profile: str | None = None
+        self.number_entities: dict[str, Any] = {}
+        self.last_applied: dict[str, tuple[str | None, float | None]] = {}
+        self.expected_temp: dict[str, float | None] = {}
+        self.pause_until: Any = None
+        self._pause_unsub: Any = None
+        self._unsub: list = []
+
+    async def async_setup(self) -> None:
+        track_entities = [OVERRIDE_ENTITY_ID, self.room_override_entity()]
+        global_conf = self._global()
+        for entity_id in (
+            self.presence_entity(),
+            global_conf.get(CONF_PRESENCE_ENTITY, ""),
+            self.sleep_entity(),
+            global_conf.get(CONF_DAYNIGHT_ENTITY, ""),
+            *self._options().get(CONF_CLIMATE_ENTITIES, []),
+        ):
+            if entity_id:
+                track_entities.append(entity_id)
+        self._unsub.append(
+            async_track_state_change_event(
+                self.hass, list(dict.fromkeys(track_entities)), self._sensor_changed
+            )
+        )
+        self._unsub.append(async_track_time_interval(self.hass, self._tick, TICK_INTERVAL))
+        self.recalculate()
+
+    def register_number(self, profile: str, entity: Any) -> None:
+        self.number_entities[profile] = entity
+
+    def _options(self) -> dict[str, Any]:
+        return {**self.entry.data, **self.entry.options}
+
+    def _global(self) -> dict[str, Any]:
+        return self.hass.data.get(DOMAIN, {}).get("global", {})
+
+    def presence_entity(self) -> str:
+        """Rom-override har forrang, ellers global hjemme/borte-sensor."""
+        return self._options().get(CONF_PRESENCE_ENTITY) or self._global().get(
+            CONF_PRESENCE_ENTITY, ""
+        )
+
+    def sleep_entity(self) -> str:
+        """Rom-override har forrang, ellers global søvn-sensor."""
+        return self._options().get(CONF_DAYNIGHT_ENTITY) or self._global().get(
+            CONF_DAYNIGHT_ENTITY, ""
+        )
+
+    def room_override_entity(self) -> str:
+        """Entitets-id til dette rommets override-bryter, hvis opprettet."""
+        reg = entity_registry.async_get(self.hass)
+        return (
+            reg.async_get_entity_id("switch", DOMAIN, f"{DOMAIN}_{self.entry.entry_id}_override")
+            or ""
+        )
+
+    def override_active(self) -> bool:
+        """Global override-bryter ELLER dette rommets egen bryter."""
+        if self.hass.states.is_state(OVERRIDE_ENTITY_ID, "on"):
+            return True
+        room_switch = self.room_override_entity()
+        return bool(room_switch) and self.hass.states.is_state(room_switch, "on")
+
+    def pause_minutes(self) -> int:
+        try:
+            return int(self._options().get(CONF_OVERRIDE_DURATION, DEFAULT_OVERRIDE_DURATION))
+        except (TypeError, ValueError):
+            return DEFAULT_OVERRIDE_DURATION
+
+    def profile_temperature(self, profile: str) -> float | None:
+        """Setpunkt fra number-entitet, ellers options-verdi (fallback)."""
+        number = self.number_entities.get(profile)
+        if number is not None and number.native_value is not None:
+            return float(number.native_value)
+        fallback = self._options().get(f"{profile}_temperature")
+        if fallback is None:
+            return None
+        try:
+            return float(fallback)
+        except (TypeError, ValueError):
+            return None
+
+    def profile_hvac_mode(self, profile: str) -> str | None:
+        return self._options().get(f"{profile}_hvac_mode") or None
+
+    @callback
+    def _sensor_changed(self, event: Event) -> None:
+        entity_id = event.data.get("entity_id")
+        new_state = event.data.get("new_state")
+
+        # Manuell endring? Temperatur på styrt entitet avviker fra det vi
+        # sist sendte → pauser styring for rommet.
+        if entity_id in self.expected_temp and new_state is not None:
+            new_temp = new_state.attributes.get("temperature")
+            expected = self.expected_temp.get(entity_id)
+            if new_temp is not None and new_temp != expected:
+                self._start_pause(entity_id, new_temp)
+                return
+
+        self.recalculate()
+
+    @callback
+    def _start_pause(self, entity_id: str, manual_temp: Any) -> None:
+        minutes = self.pause_minutes()
+        if minutes <= 0:
+            return  # 0 = pause-funksjonen er av
+        if self._pause_unsub is not None:
+            self._pause_unsub()
+            self._pause_unsub = None
+        self.pause_until = dt_util.utcnow() + timedelta(minutes=minutes)
+        room = self._options().get(CONF_NAME, self.entry.entry_id)
+        _LOGGER.info(
+            "%s: manuell endring av %s til %s — pauser styring i %s min",
+            room,
+            entity_id,
+            manual_temp,
+            minutes,
+        )
+        self._pause_unsub = async_call_later(
+            self.hass, timedelta(minutes=minutes), self._pause_expired
+        )
+
+    @callback
+    def _pause_expired(self, _now) -> None:
+        self._pause_unsub = None
+        self.pause_until = None
+        # Tøm «sist sendt» så profilen gjenopprettes selv om ønsket er likt
+        # det som var sist sendt før den manuelle endringen.
+        self.last_applied.clear()
+        _LOGGER.info(
+            "%s: pause utløpt — gjenoppretter aktiv profil",
+            self._options().get(CONF_NAME, self.entry.entry_id),
+        )
+        self.recalculate()
+
+    @callback
+    def _tick(self, now) -> None:
+        self.recalculate()
+
+    @callback
+    def recalculate(self) -> None:
+        profile = self._compute_profile()
+        if profile != self.active_profile:
+            _LOGGER.info(
+                "%s: aktiv profil er nå %s",
+                self._options().get(CONF_NAME, self.entry.entry_id),
+                profile,
+            )
+            self.active_profile = profile
+
+        if profile == PROFILE_OVERRIDE:
+            return
+        if self.pause_until is not None and dt_util.utcnow() < self.pause_until:
+            return  # manuell pause — styringen står
+
+        self._apply_profile(profile)
+
+    @callback
+    def _apply_profile(self, profile: str) -> None:
+        options = self._options()
+        temp = self.profile_temperature(profile)
+        mode = self.profile_hvac_mode(profile)
+        room = options.get(CONF_NAME, self.entry.entry_id)
+
+        for entity_id in options.get(CONF_CLIMATE_ENTITIES, []):
+            state = self.hass.states.get(entity_id)
+            if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+                _LOGGER.warning("%s: %s er utilgjengelig — hopper over", room, entity_id)
+                continue
+
+            desired = (mode, temp)
+            if self.last_applied.get(entity_id) == desired:
+                continue  # profil/setpunkt uendret — aldri krangel med manuelle endringer
+
+            data: dict[str, Any] = {"entity_id": entity_id}
+            if temp is not None and state.attributes.get("temperature") != temp:
+                data["temperature"] = temp
+            if mode and state.state != mode:
+                data["hvac_mode"] = mode
+
+            self.last_applied[entity_id] = desired
+            # Husk hva vi forventer at entiteten rapporterer, slik at vår egen
+            # state-endring ikke tolkes som manuell handling.
+            self.expected_temp[entity_id] = temp
+            if len(data) > 1:
+                _LOGGER.info(
+                    "%s: setter %s → temp=%s modus=%s", room, entity_id, temp, mode
+                )
+                self.hass.async_create_task(
+                    self.hass.services.async_call(
+                        "climate", "set_temperature", data, blocking=False
+                    )
+                )
+
+    def _compute_profile(self) -> str:
+        """Prioritet: override > borte > natt/dag > hjemme."""
+        if self.override_active():
+            return PROFILE_OVERRIDE
+
+        presence_state = self.hass.states.get(self.presence_entity())
+        if presence_state is not None and presence_state.state in PRESENCE_AWAY_STATES:
+            return PROFILE_AWAY
+
+        daynight = self.hass.states.get(self.sleep_entity())
+        if daynight is not None:
+            if daynight.state == SLEEP_NIGHT_STATE:
+                return PROFILE_NIGHT
+            if daynight.state == "off":
+                return PROFILE_DAY
+
+        return PROFILE_HOME
+
+    async def async_shutdown(self) -> None:
+        if self._pause_unsub is not None:
+            self._pause_unsub()
+            self._pause_unsub = None
+        for unsub in self._unsub:
+            unsub()
+        self._unsub.clear()

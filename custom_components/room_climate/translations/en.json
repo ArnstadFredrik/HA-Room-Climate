@@ -1,0 +1,54 @@
+{
+  "config": {
+    "step": {
+      "global": {
+        "title": "Global sensors",
+        "description": "Applies to all rooms by default. Each room can override with its own sensors in its settings.",
+        "data": {
+          "presence_entity": "Global home/away sensor",
+          "daynight_entity": "Global sleep sensor (optional, on = night)"
+        }
+      },
+      "room": {
+        "title": "Add room",
+        "data": {
+          "name": "Room (pick from areas, or type one)",
+          "climate_entities": "Climate entities to control"
+        }
+      }
+    }
+  },
+  "entity": {
+    "number": {
+      "profile_home": {"name": "Home temperature"},
+      "profile_away": {"name": "Away temperature"},
+      "profile_day": {"name": "Day temperature"},
+      "profile_night": {"name": "Night temperature"}
+    },
+    "switch": {
+      "global_override": {"name": "Room Climate Override"},
+      "room_override": {"name": "Override"}
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Room settings",
+        "data": {
+          "climate_entities": "Climate entities to control",
+          "presence_entity": "Presence sensor for this room (empty = inherit global)",
+          "daynight_entity": "Sleep sensor for this room (empty = inherit global, on = night)",
+          "override_duration": "Pause in minutes after manual change",
+          "home_temperature": "Setpoint – Home (°C)",
+          "home_hvac_mode": "Mode – Home",
+          "away_temperature": "Setpoint – Away (°C)",
+          "away_hvac_mode": "Mode – Away",
+          "day_temperature": "Setpoint – Day (°C)",
+          "day_hvac_mode": "Mode – Day",
+          "night_temperature": "Setpoint – Night (°C)",
+          "night_hvac_mode": "Mode – Night"
+        }
+      }
+    }
+  }
+}

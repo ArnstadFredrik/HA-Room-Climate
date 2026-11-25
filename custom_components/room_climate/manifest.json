@@ -1,0 +1,13 @@
+{
+  "domain": "room_climate",
+  "name": "Room Climate",
+  "codeowners": ["@ArnstadFredrik"],
+  "config_flow": true,
+  "dependencies": ["lovelace"],
+  "documentation": "https://github.com/ArnstadFredrik/HA-Room-Climate",
+  "integration_type": "hub",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/ArnstadFredrik/HA-Room-Climate/issues",
+  "requirements": [],
+  "version": "0.2.0"
+}

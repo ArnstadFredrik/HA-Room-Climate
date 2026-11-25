@@ -1,0 +1,54 @@
+{
+  "config": {
+    "step": {
+      "global": {
+        "title": "Globale sensorer",
+        "description": "Gjelder alle rom som standard. Hvert rom kan overstyres med egne sensorer i innstillingene sine.",
+        "data": {
+          "presence_entity": "Global hjemme/borte-sensor",
+          "daynight_entity": "Global søvn-sensor (valgfri, på = natt)"
+        }
+      },
+      "room": {
+        "title": "Legg til rom",
+        "data": {
+          "name": "Rom (velg fra områder, eller skriv inn)",
+          "climate_entities": "Klima-entities som styres"
+        }
+      }
+    }
+  },
+  "entity": {
+    "number": {
+      "profile_home": {"name": "Hjemme-temperatur"},
+      "profile_away": {"name": "Borte-temperatur"},
+      "profile_day": {"name": "Dag-temperatur"},
+      "profile_night": {"name": "Natt-temperatur"}
+    },
+    "switch": {
+      "global_override": {"name": "Room Climate Override"},
+      "room_override": {"name": "Override"}
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Rominnstillinger",
+        "data": {
+          "climate_entities": "Klima-entities som styres",
+          "presence_entity": "Presence-sensor for dette rommet (tom = arver global)",
+          "daynight_entity": "Søvn-sensor for dette rommet (tom = arver global, på = natt)",
+          "override_duration": "Pause i minutter etter manuell endring",
+          "home_temperature": "Setpunkt – Hjemme (°C)",
+          "home_hvac_mode": "Modus – Hjemme",
+          "away_temperature": "Setpunkt – Borte (°C)",
+          "away_hvac_mode": "Modus – Borte",
+          "day_temperature": "Setpunkt – Dag (°C)",
+          "day_hvac_mode": "Modus – Dag",
+          "night_temperature": "Setpunkt – Natt (°C)",
+          "night_hvac_mode": "Modus – Natt"
+        }
+      }
+    }
+  }
+}

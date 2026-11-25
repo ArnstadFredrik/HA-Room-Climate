@@ -1,0 +1,9 @@
+services:
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:stable
+    container_name: room-climate-dev-ha
+    volumes:
+      - ./dev-config:/config
+      - ../custom_components/room_climate:/config/custom_components/room_climate
+    ports:
+      - "8124:8123"
