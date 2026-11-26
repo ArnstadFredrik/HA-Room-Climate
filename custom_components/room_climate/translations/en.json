@@ -39,13 +39,9 @@
           "presence_entity": "Presence sensor for this room (empty = inherit global)",
           "daynight_entity": "Sleep sensor for this room (empty = inherit global, on = night)",
           "override_duration": "Pause in minutes after manual change",
-          "home_temperature": "Setpoint – Home (°C)",
           "home_hvac_mode": "Mode – Home",
-          "away_temperature": "Setpoint – Away (°C)",
           "away_hvac_mode": "Mode – Away",
-          "day_temperature": "Setpoint – Day (°C)",
           "day_hvac_mode": "Mode – Day",
-          "night_temperature": "Setpoint – Night (°C)",
           "night_hvac_mode": "Mode – Night"
         }
       }

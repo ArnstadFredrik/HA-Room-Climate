@@ -148,12 +148,7 @@ class RoomClimateOptionsFlow(config_entries.OptionsFlow):
             ),
         }
         for profile in PROFILES:
-            temp_key, mode_key = _profile_keys(profile)
-            fields[vol.Optional(temp_key, description=suggested(temp_key))] = selector.NumberSelector(
-                selector.NumberSelectorConfig(
-                    min=5, max=30, step=0.5, unit_of_measurement="°C", mode=selector.NumberSelectorMode.BOX
-                )
-            )
+            _, mode_key = _profile_keys(profile)
             fields[vol.Optional(mode_key, description=suggested(mode_key))] = selector.SelectSelector(
                 selector.SelectSelectorConfig(options=list(HVAC_MODES), mode=selector.SelectSelectorMode.DROPDOWN)
             )
