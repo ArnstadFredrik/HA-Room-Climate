@@ -30,7 +30,7 @@ from .coordinator import RoomClimateCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS: list[Platform] = [Platform.SWITCH, Platform.NUMBER]
+PLATFORMS: list[Platform] = [Platform.SWITCH, Platform.NUMBER, Platform.SENSOR]
 
 
 async def _async_load_global(hass: HomeAssistant) -> dict:

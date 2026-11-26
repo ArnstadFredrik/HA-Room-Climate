@@ -62,6 +62,7 @@ class RoomClimateCoordinator:
         self.entry = entry
         self.active_profile: str | None = None
         self.number_entities: dict[str, Any] = {}
+        self._status_entities: list = []
         self.last_applied: dict[str, tuple[str | None, float | None]] = {}
         self.expected_temp: dict[str, float | None] = {}
         self.pause_until: Any = None
@@ -90,6 +91,26 @@ class RoomClimateCoordinator:
 
     def register_number(self, profile: str, entity: Any) -> None:
         self.number_entities[profile] = entity
+
+    def register_status(self, entity: Any) -> None:
+        self._status_entities.append(entity)
+
+    def status_state(self) -> str:
+        """Norsk status: hjemme/borte/dag/natt/pause/override."""
+        if self.override_active():
+            return "override"
+        if self.pause_until is not None and dt_util.utcnow() < self.pause_until:
+            return "pause"
+        return {
+            PROFILE_HOME: "hjemme",
+            PROFILE_AWAY: "borte",
+            PROFILE_DAY: "dag",
+            PROFILE_NIGHT: "natt",
+        }.get(self.active_profile, "ukjent")
+
+    def _notify_status(self) -> None:
+        for entity in self._status_entities:
+            entity.async_write_ha_state()
 
     def _options(self) -> dict[str, Any]:
         return {**self.entry.data, **self.entry.options}
@@ -211,6 +232,7 @@ class RoomClimateCoordinator:
             self._pause_unsub()
             self._pause_unsub = None
         self.pause_until = dt_util.utcnow() + timedelta(minutes=minutes)
+        self._notify_status()
         room = self._options().get(CONF_NAME, self.entry.entry_id)
         _LOGGER.info(
             "%s: manuell endring av %s til %s — pauser styring i %s min",
@@ -252,11 +274,14 @@ class RoomClimateCoordinator:
             self.active_profile = profile
 
         if profile == PROFILE_OVERRIDE:
+            self._notify_status()
             return
         if self.pause_until is not None and dt_util.utcnow() < self.pause_until:
+            self._notify_status()
             return  # manuell pause — styringen står
 
         self._apply_profile(profile)
+        self._notify_status()
 
     @callback
     def _apply_profile(self, profile: str) -> None:

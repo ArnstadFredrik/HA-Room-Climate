@@ -29,6 +29,9 @@
     "switch": {
       "global_override": {"name": "Room Climate Override"},
       "room_override": {"name": "Override"}
+    },
+    "sensor": {
+      "room_status": {"name": "Status"}
     }
   },
   "options": {

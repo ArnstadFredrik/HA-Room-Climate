@@ -71,6 +71,14 @@ def _pause_entity(hass: HomeAssistant, entry_id: str) -> str:
     )
 
 
+def _status_entity(hass: HomeAssistant, entry_id: str) -> str:
+    """Entity-id til rommets status-sensor, hvis opprettet."""
+    reg = entity_registry.async_get(hass)
+    return (
+        reg.async_get_entity_id("sensor", DOMAIN, f"{DOMAIN}_{entry_id}_status") or ""
+    )
+
+
 def _slug(text: str) -> str:
     """URL-trygt, ascii-sluget navn («Kjøkken» → «kjokken»)."""
     replaced = (
@@ -137,6 +145,7 @@ def _build_views(hass: HomeAssistant) -> list[dict]:
                 "numbers": _number_entities(hass, entry.entry_id),
                 "override": _room_override_entity(hass, entry.entry_id),
                 "pause": _pause_entity(hass, entry.entry_id),
+                "status": _status_entity(hass, entry.entry_id),
             }
         )
     rooms.sort(key=lambda r: r["name"])
@@ -229,8 +238,12 @@ def _build_views(hass: HomeAssistant) -> list[dict]:
                     ],
                 }
             )
-        if room.get("override") or room.get("pause"):
+        if room.get("override") or room.get("pause") or room.get("status"):
             styring = []
+            if room.get("status"):
+                styring.append(
+                    {"type": "tile", "entity": room["status"], "name": "Status"}
+                )
             if room.get("override"):
                 styring.append(
                     {"type": "tile", "entity": room["override"], "name": "Override"}
