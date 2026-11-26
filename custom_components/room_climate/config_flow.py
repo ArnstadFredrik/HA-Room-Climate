@@ -49,10 +49,12 @@ class RoomClimateConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         schema = vol.Schema(
             {
                 vol.Required(CONF_PRESENCE_ENTITY): selector.EntitySelector(
-                    selector.EntitySelectorConfig(domain=["person", "binary_sensor"])
+                    selector.EntitySelectorConfig(
+                        domain=["person", "binary_sensor", "input_boolean"]
+                    )
                 ),
                 vol.Optional(CONF_DAYNIGHT_ENTITY): selector.EntitySelector(
-                    selector.EntitySelectorConfig(domain="binary_sensor")
+                    selector.EntitySelectorConfig(domain=["binary_sensor", "input_boolean"])
                 ),
             }
         )
@@ -133,10 +135,10 @@ class RoomClimateOptionsFlow(config_entries.OptionsFlow):
                 selector.EntitySelectorConfig(domain="climate", multiple=True)
             ),
             vol.Optional(CONF_PRESENCE_ENTITY, description=suggested(CONF_PRESENCE_ENTITY)): selector.EntitySelector(
-                selector.EntitySelectorConfig(domain=["person", "binary_sensor"])
+                selector.EntitySelectorConfig(domain=["person", "binary_sensor", "input_boolean"])
             ),
             vol.Optional(CONF_DAYNIGHT_ENTITY, description=suggested(CONF_DAYNIGHT_ENTITY)): selector.EntitySelector(
-                selector.EntitySelectorConfig(domain="binary_sensor")
+                selector.EntitySelectorConfig(domain=["binary_sensor", "input_boolean"])
             ),
         }
         for profile in PROFILES:

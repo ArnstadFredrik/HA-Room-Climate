@@ -5,8 +5,8 @@
         "title": "Global sensors",
         "description": "Applies to all rooms by default. Each room can override with its own sensors in its settings.",
         "data": {
-          "presence_entity": "Global home/away sensor",
-          "daynight_entity": "Global sleep sensor (optional, on = night)"
+          "presence_entity": "Global home/away sensor (person, binary_sensor or input_boolean)",
+          "daynight_entity": "Global sleep sensor (optional — binary_sensor or input_boolean, on = night)"
         }
       },
       "room": {
@@ -40,8 +40,8 @@
         "title": "Room settings",
         "data": {
           "climate_entities": "Climate entities to control (optional — empty = all in the area)",
-          "presence_entity": "Presence sensor for this room (empty = inherit global)",
-          "daynight_entity": "Sleep sensor for this room (empty = inherit global, on = night)",
+          "presence_entity": "Presence sensor for this room (empty = inherit global; person, binary_sensor or input_boolean)",
+          "daynight_entity": "Sleep sensor for this room (empty = inherit global; binary_sensor or input_boolean, on = night)",
           "home_hvac_mode": "Mode – Home",
           "away_hvac_mode": "Mode – Away",
           "day_hvac_mode": "Mode – Day",
