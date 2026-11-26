@@ -23,7 +23,8 @@
       "profile_home": {"name": "Hjemme-temperatur"},
       "profile_away": {"name": "Borte-temperatur"},
       "profile_day": {"name": "Dag-temperatur"},
-      "profile_night": {"name": "Natt-temperatur"}
+      "profile_night": {"name": "Natt-temperatur"},
+      "pause_duration": {"name": "Pause varighet"}
     },
     "switch": {
       "global_override": {"name": "Room Climate Override"},
@@ -38,7 +39,6 @@
           "climate_entities": "Klima-entities som styres (valgfritt — tomt = alle i området)",
           "presence_entity": "Presence-sensor for dette rommet (tom = arver global)",
           "daynight_entity": "Søvn-sensor for dette rommet (tom = arver global, på = natt)",
-          "override_duration": "Pause i minutter etter manuell endring",
           "home_hvac_mode": "Modus – Hjemme",
           "away_hvac_mode": "Modus – Borte",
           "day_hvac_mode": "Modus – Dag",

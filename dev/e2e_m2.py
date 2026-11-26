@@ -62,15 +62,21 @@ async def main():
                 and e["entity_id"].startswith("number.")
             }
             print("number-entiteter:", numbers)
-            check("4 profil-entiteter opprettet", len(numbers) == 4)
+            check("4 profil-entiteter + pause-entitet opprettet", len(numbers) == 5)
 
-            # override_duration = 1 min (REST options flow) — gjør pause-testen rask
-            hdr = {"Authorization": f"Bearer {TOKEN}"}
-            base = "http://localhost:8123/api/config/config_entries/options/flow"
-            r = await session.post(base, headers=hdr, json={"handler": entry_id})
-            flow = await r.json()
-            r = await session.post(f"{base}/{flow['flow_id']}", headers=hdr, json={"override_duration": 1})
-            check("options flow: override_duration=1", (await r.json()).get("type") == "create_entry")
+            # override_duration = 1 min via pause-entiteten (ikke options flow)
+            pause_num = next(
+                (
+                    e["entity_id"]
+                    for e in ents["result"]
+                    if e.get("config_entry_id") == entry_id
+                    and e.get("unique_id", "").endswith("_pause_duration")
+                ),
+                None,
+            )
+            numbers["pause"] = pause_num
+            check("pause-entitet opprettet", pause_num is not None)
+            await call("number", "set_value", {"entity_id": pause_num, "value": 1.0})
 
             async def temp():
                 return (await state("climate.kjokken"))["attributes"]["temperature"]

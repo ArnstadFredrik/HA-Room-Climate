@@ -21,7 +21,12 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN, PROFILES
+from .const import (
+    CONF_OVERRIDE_DURATION,
+    DEFAULT_OVERRIDE_DURATION,
+    DOMAIN,
+    PROFILES,
+)
 from .coordinator import RoomClimateCoordinator
 
 PROFILE_ICONS = {
@@ -40,7 +45,8 @@ async def async_setup_entry(
 ) -> None:
     coordinator: RoomClimateCoordinator = hass.data[DOMAIN][entry.entry_id]
     async_add_entities(
-        ProfileTemperatureNumber(coordinator, entry, profile) for profile in PROFILES
+        [*(ProfileTemperatureNumber(coordinator, entry, p) for p in PROFILES),
+         PauseDurationNumber(coordinator, entry)]
     )
 
 
@@ -93,3 +99,40 @@ class ProfileTemperatureNumber(RestoreNumber):
         self._attr_native_value = value
         self.async_write_ha_state()
         self._coordinator.recalculate()
+
+
+class PauseDurationNumber(RestoreNumber):
+    """Pause-varighet i minutter etter manuell endring, pr rom."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "pause_duration"
+    _attr_native_min_value = 0.0
+    _attr_native_max_value = 1440.0
+    _attr_native_step = 1.0
+    _attr_native_unit_of_measurement = "min"
+    _attr_mode = NumberMode.BOX
+    _attr_should_poll = False
+    _attr_icon = "mdi:timer"
+
+    def __init__(self, coordinator: RoomClimateCoordinator, entry: ConfigEntry) -> None:
+        self._coordinator = coordinator
+        self._entry = entry
+        self._attr_unique_id = f"{DOMAIN}_{entry.entry_id}_pause_duration"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, f"room_{entry.entry_id}")}
+        )
+
+    async def async_added_to_hass(self) -> None:
+        self._coordinator.register_number("pause", self)
+        restored = await self.async_get_last_number_data()
+        if restored is not None and restored.native_value is not None:
+            self._attr_native_value = restored.native_value
+        else:
+            self._attr_native_value = float(self._entry.options.get(
+                CONF_OVERRIDE_DURATION, DEFAULT_OVERRIDE_DURATION
+            ))
+        self.async_write_ha_state()
+
+    async def async_set_native_value(self, value: float) -> None:
+        self._attr_native_value = value
+        self.async_write_ha_state()

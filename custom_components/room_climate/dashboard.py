@@ -38,6 +38,7 @@ _CONTROL_ENTITIES = (
     "switch.room_climate_override",
     "input_boolean.hjemme",
     "input_boolean.sove",
+    "input_boolean.simulering",
 )
 
 
@@ -59,6 +60,14 @@ def _room_override_entity(hass: HomeAssistant, entry_id: str) -> str:
     reg = entity_registry.async_get(hass)
     return (
         reg.async_get_entity_id("switch", DOMAIN, f"{DOMAIN}_{entry_id}_override") or ""
+    )
+
+
+def _pause_entity(hass: HomeAssistant, entry_id: str) -> str:
+    """Entity-id til rommets pause-varighet, hvis opprettet."""
+    reg = entity_registry.async_get(hass)
+    return (
+        reg.async_get_entity_id("number", DOMAIN, f"{DOMAIN}_{entry_id}_pause_duration") or ""
     )
 
 
@@ -127,10 +136,22 @@ def _build_views(hass: HomeAssistant) -> list[dict]:
                 "climate": _climate_for_room(hass, merged),
                 "numbers": _number_entities(hass, entry.entry_id),
                 "override": _room_override_entity(hass, entry.entry_id),
+                "pause": _pause_entity(hass, entry.entry_id),
             }
         )
     rooms.sort(key=lambda r: r["name"])
     floors_sorted = sorted({r["floor"] for r in rooms}, key=lambda f: (f == "", f.lower()))
+
+    # Unike visningsstier (duplikatnavn: «Barnerom-2», «Barnerom-3» osv.)
+    used_paths: set[str] = set()
+    for room in rooms:
+        base = room["path"] or "rom"
+        room["path"] = base
+        n = 2
+        while room["path"] in used_paths:
+            room["path"] = f"{base}-{n}"
+            n += 1
+        used_paths.add(room["path"])
 
     # --- Hovedside: tiles per rom, gruppert etter etasje ---
     home_sections: list[dict] = []
@@ -208,11 +229,33 @@ def _build_views(hass: HomeAssistant) -> list[dict]:
                     ],
                 }
             )
-        if room.get("override"):
+        if room.get("override") or room.get("pause"):
+            styring = []
+            if room.get("override"):
+                styring.append(
+                    {"type": "tile", "entity": room["override"], "name": "Override"}
+                )
+            if room.get("pause"):
+                styring.append(
+                    {
+                        "type": "tile",
+                        "entity": room["pause"],
+                        "name": "Pause varighet",
+                        "features": [{"type": "numeric-input", "style": "buttons"}],
+                    }
+                )
+            sections.append(
+                _grid({"type": "heading", "heading": "Styring"}, *styring)
+            )
+        if room.get("climate"):
             sections.append(
                 _grid(
-                    {"type": "heading", "heading": "Styring"},
-                    {"type": "tile", "entity": room["override"], "name": "Override"},
+                    {"type": "heading", "heading": "Historie"},
+                    {
+                        "type": "history-graph",
+                        "entities": room["climate"],
+                        "hours_to_show": 24,
+                    },
                 )
             )
         room_views.append(

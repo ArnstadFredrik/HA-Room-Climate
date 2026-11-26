@@ -161,6 +161,10 @@ class RoomClimateCoordinator:
         return bool(room_switch) and self.hass.states.is_state(room_switch, "on")
 
     def pause_minutes(self) -> int:
+        """Pause-varighet fra number-entitet, ellers options/standard."""
+        number = self.number_entities.get("pause")
+        if number is not None and number.native_value is not None:
+            return int(number.native_value)
         try:
             return int(self._options().get(CONF_OVERRIDE_DURATION, DEFAULT_OVERRIDE_DURATION))
         except (TypeError, ValueError):

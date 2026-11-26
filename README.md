@@ -16,8 +16,8 @@ men kaller `climate.set_temperature` på entitetene du velger per rom.
 - **Profiler per rom**: Hjemme / Borte / Dag / Natt med setpunkt og valgfri
   hvac-modus — justerbare som sliders direkte i dashboaret
 - **Manuell endring respekteres**: endrer du temp på termostaten, pauser
-  styringen for rommet i konfigurerbar tid (standard 2 timer), deretter
-  gjenopprettes profilen
+  styringen for rommet i konfigurerbar tid (pause-entitet per rom, standard
+  2 timer), deretter gjenopprettes profilen
 - **Override-bryter per rom og global** — PÅ = null automatikk
 - **Auto-generert dashbord** (sections): hovedside med alle rom, én side per
   rom (termostat + +/- kontroller for profilene) og innstillinger-side

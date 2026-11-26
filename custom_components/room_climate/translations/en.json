@@ -23,7 +23,8 @@
       "profile_home": {"name": "Home temperature"},
       "profile_away": {"name": "Away temperature"},
       "profile_day": {"name": "Day temperature"},
-      "profile_night": {"name": "Night temperature"}
+      "profile_night": {"name": "Night temperature"},
+      "pause_duration": {"name": "Pause duration"}
     },
     "switch": {
       "global_override": {"name": "Room Climate Override"},
@@ -38,7 +39,6 @@
           "climate_entities": "Climate entities to control (optional — empty = all in the area)",
           "presence_entity": "Presence sensor for this room (empty = inherit global)",
           "daynight_entity": "Sleep sensor for this room (empty = inherit global, on = night)",
-          "override_duration": "Pause in minutes after manual change",
           "home_hvac_mode": "Mode – Home",
           "away_hvac_mode": "Mode – Away",
           "day_hvac_mode": "Mode – Day",

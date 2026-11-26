@@ -106,7 +106,7 @@ class RoomClimateConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class RoomClimateOptionsFlow(config_entries.OptionsFlow):
-    """Sensor-override per rom, profilsetpunkter og override-varighet.
+    """Sensor-override per rom, hvac-moduser og pause-varighet per entitet.
 
     NB: `config_entry` er auto-levert egenskap i moderne HA — aldri tildelt
     i __init__ (skill-lesson: 500 i options-flow ellers).
@@ -137,14 +137,6 @@ class RoomClimateOptionsFlow(config_entries.OptionsFlow):
             ),
             vol.Optional(CONF_DAYNIGHT_ENTITY, description=suggested(CONF_DAYNIGHT_ENTITY)): selector.EntitySelector(
                 selector.EntitySelectorConfig(domain="binary_sensor")
-            ),
-            vol.Optional(
-                CONF_OVERRIDE_DURATION,
-                description=suggested(CONF_OVERRIDE_DURATION, DEFAULT_OVERRIDE_DURATION),
-            ): selector.NumberSelector(
-                selector.NumberSelectorConfig(
-                    min=0, max=1440, unit_of_measurement="min", mode=selector.NumberSelectorMode.BOX
-                )
             ),
         }
         for profile in PROFILES:

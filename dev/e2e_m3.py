@@ -65,15 +65,14 @@ async def main():
                 and e["unique_id"].endswith("_override")
             )
 
-            # --- A: override_duration = 1 min via ekte options flow (REST) ---
-            hdr = {"Authorization": f"Bearer {TOKEN}"}
-            base = "http://localhost:8123/api/config/config_entries/options/flow"
-            r = await session.post(base, headers=hdr, json={"handler": entry_id})
-            flow = await r.json()
-            assert flow["type"] == "form", flow
-            r = await session.post(f"{base}/{flow['flow_id']}", headers=hdr, json={"override_duration": 1})
-            res = await r.json()
-            check("options flow: override_duration=1", res.get("type") == "create_entry", str(res)[:120])
+            # --- A: override_duration = 1 min via pause-entiteten ---
+            pause_num = next(
+                e["entity_id"]
+                for e in ents["result"]
+                if e.get("config_entry_id") == entry_id
+                and e.get("unique_id", "").endswith("_pause_duration")
+            )
+            await call("number", "set_value", {"entity_id": pause_num, "value": 1.0})
 
             async def temp():
                 return (await state("climate.kjokken"))["attributes"]["temperature"]
@@ -112,11 +111,9 @@ async def main():
             # --- G: rydd opp — utgangstilstand ---
             await call("input_boolean", "turn_off", {"entity_id": "input_boolean.hjemme"})
             await asyncio.sleep(2)
-            r = await session.post(base, headers=hdr, json={"handler": entry_id})
-            flow = await r.json()
-            r = await session.post(f"{base}/{flow['flow_id']}", headers=hdr, json={"override_duration": 120})
+            await call("number", "set_value", {"entity_id": pause_num, "value": 120.0})
             t = await temp()
-            print("utgangstilstand: hjemme=off, override_duration=120, temp =", t)
+            print("utgangstilstand: hjemme=off, pause=120 min, temp =", t)
 
 asyncio.run(main())
 print("RESULTAT:", "ALLE GRØNNE" if not FAILS else f"{len(FAILS)} FEIL: {FAILS}")
