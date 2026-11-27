@@ -25,7 +25,7 @@ async def async_setup_entry(
         entities: list[SwitchEntity] = []
     else:
         hass.data[DOMAIN]["override_switch_added"] = True
-        entities = [RoomClimateOverrideSwitch()]
+        entities = [RoomClimateOverrideSwitch(entry)]
     # Per-rom override-bryter (M3) — én per entry
     entities.append(RoomOverrideSwitch(entry))
     async_add_entities(entities)
@@ -39,14 +39,16 @@ class RoomClimateOverrideSwitch(SwitchEntity):
     _attr_should_poll = False
     _attr_device_class = SwitchDeviceClass.SWITCH
     _attr_icon = "mdi:hand-back-right"
-    _attr_device_info = DeviceInfo(
-        identifiers={(DOMAIN, "override")},
-        name="Room Climate Override",
-        manufacturer="room_climate",
-        model="Global styringsbryter",
-    )
 
-    def __init__(self) -> None:
+    def __init__(self, entry: ConfigEntry) -> None:
+        # Device-kopi per eier-entry (HA 2026 kobler device til ét entry og
+        # slår ikke sammen identiske identifikatorer på tvers av entries).
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, f"global_override_{entry.entry_id}")},
+            name="Room Climate Override",
+            manufacturer="room_climate",
+            model="Global styringsbryter",
+        )
         self._is_on = False
 
     @property
