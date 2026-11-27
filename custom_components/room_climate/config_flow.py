@@ -42,13 +42,10 @@ class RoomClimateConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return await self.async_step_room(user_input)
 
     async def async_step_global(self, user_input: dict[str, Any] | None = None):
-        """Globale sensorer — lagres én gang, gjelder alle rom som standard."""
-        if user_input is not None:
-            await _async_save_global(self.hass, user_input)
-            return await self.async_step_room(None)
+        """Globale sensorer — minst én kreves, gjelder alle rom som standard."""
         schema = vol.Schema(
             {
-                vol.Required(CONF_PRESENCE_ENTITY): selector.EntitySelector(
+                vol.Optional(CONF_PRESENCE_ENTITY): selector.EntitySelector(
                     selector.EntitySelectorConfig(
                         domain=["person", "binary_sensor", "input_boolean"]
                     )
@@ -58,6 +55,15 @@ class RoomClimateConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 ),
             }
         )
+        if user_input is not None:
+            if not user_input.get(CONF_PRESENCE_ENTITY) and not user_input.get(CONF_DAYNIGHT_ENTITY):
+                return self.async_show_form(
+                    step_id="global",
+                    data_schema=schema,
+                    errors={"base": "need_one_sensor"},
+                )
+            await _async_save_global(self.hass, user_input)
+            return await self.async_step_room(None)
         return self.async_show_form(step_id="global", data_schema=schema)
 
     async def async_step_room(self, user_input: dict[str, Any] | None = None):

@@ -43,14 +43,14 @@ _CONTROL_ENTITIES = (
 
 
 def _number_entities(hass: HomeAssistant, entry_id: str) -> list[str]:
-    """Entity-id-ene til rommets fire profilslidere (hvis opprettet)."""
+    """Synlige profilslidere for rommet (skjulte profiler hoppes over)."""
     reg = entity_registry.async_get(hass)
     ids = []
     for profile in PROFILES:
         eid = reg.async_get_entity_id(
             "number", DOMAIN, f"{DOMAIN}_{entry_id}_{profile}_temperature"
         )
-        if eid:
+        if eid and reg.async_get(eid).hidden_by is None:
             ids.append(eid)
     return ids
 
@@ -216,10 +216,24 @@ def _build_views(hass: HomeAssistant) -> list[dict]:
         ]
         if thermostats:
             sections.append(_grid({"type": "heading", "heading": "Temperatur"}, *thermostats))
-        if room["numbers"]:
-            # Slidere kommer i PROFILES-rekkefølge → sett kortets tittel til
-            # kun profilnavnet (romnavnet er overflødig på rommets egen side)
-            profile_labels = ("Hjemme", "Borte", "Dag", "Natt")
+        if room.get("numbers"):
+            # Slidere kommer i PROFILES-rekkefølge → kortets tittel er kun
+            # profilnavnet, og kun synlige profiler tas med (romnavnet er
+            # overflødig på rommets egen side).
+            profile_labels = {
+                "home": "Hjemme",
+                "away": "Borte",
+                "day": "Dag",
+                "night": "Natt",
+            }
+            visible = []
+            reg = entity_registry.async_get(hass)
+            for eid in room["numbers"]:
+                ent = reg.async_get(eid)
+                profile = (
+                    ent.unique_id.rsplit("_", 2)[-2] if ent and ent.unique_id else ""
+                )
+                visible.append((profile_labels.get(profile, profile), eid))
             sections.append(
                 {
                     "type": "grid",
@@ -233,7 +247,7 @@ def _build_views(hass: HomeAssistant) -> list[dict]:
                                 "name": label,
                                 "features": [{"type": "numeric-input", "style": "buttons"}],
                             }
-                            for label, eid in zip(profile_labels, room["numbers"])
+                            for label, eid in visible
                         ],
                     ],
                 }

@@ -23,6 +23,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import device_registry, entity_registry
+from homeassistant.helpers.entity_registry import RegistryEntryHider
 from homeassistant.helpers.event import (
     async_call_later,
     async_track_state_change_event,
@@ -46,6 +47,7 @@ from .const import (
     PROFILE_HOME,
     PROFILE_NIGHT,
     PROFILE_OVERRIDE,
+    PROFILES,
     SLEEP_NIGHT_STATE,
 )
 
@@ -173,6 +175,32 @@ class RoomClimateCoordinator:
         if area_id:
             return {"area_id": area_id}
         return {}
+
+    def sync_profile_visibility(self) -> None:
+        """Skjul setpunkt-entiteter for profiler som ikke er i bruk.
+
+        Hjemme/Borte krever presence-sensor; Natt krever søvn-sensor;
+        Dag krever søvn-sensor OG fravær av presence-sensor (Hjemme
+        overstyrer Dag når begge er satt).
+        """
+        reg = entity_registry.async_get(self.hass)
+        has_presence = bool(self.presence_entity())
+        has_sleep = bool(self.sleep_entity())
+        available = {
+            PROFILE_HOME: has_presence,
+            PROFILE_AWAY: has_presence,
+            PROFILE_NIGHT: has_sleep,
+            PROFILE_DAY: has_sleep and not has_presence,
+        }
+        for profile in PROFILES:
+            eid = reg.async_get_entity_id(
+                "number", DOMAIN, f"{DOMAIN}_{self.entry.entry_id}_{profile}_temperature"
+            )
+            if not eid:
+                continue
+            desired = None if available[profile] else RegistryEntryHider.INTEGRATION
+            if reg.async_get(eid).hidden_by != desired:
+                reg.async_update_entity(eid, hidden_by=desired)
 
     def override_active(self) -> bool:
         """Global override-bryter ELLER dette rommets egen bryter."""
@@ -333,20 +361,31 @@ class RoomClimateCoordinator:
                 )
 
     def _compute_profile(self) -> str:
-        """Prioritet: override > borte > natt/dag > hjemme."""
+        """Prioritet: override > borte > natt > hjemme > dag.
+
+        Hjemme er basis når presence er satt; Natt gjelder bare ved søvn PÅ.
+        Dag er bare aktiv når rommet har søvn-sensor men ingen presence-sensor.
+        """
         if self.override_active():
             return PROFILE_OVERRIDE
 
-        presence_state = self.hass.states.get(self.presence_entity())
-        if presence_state is not None and presence_state.state in PRESENCE_AWAY_STATES:
-            return PROFILE_AWAY
+        has_presence = bool(self.presence_entity())
+        has_sleep = bool(self.sleep_entity())
 
-        daynight = self.hass.states.get(self.sleep_entity())
-        if daynight is not None:
-            if daynight.state == SLEEP_NIGHT_STATE:
+        if has_presence:
+            presence = self.hass.states.get(self.presence_entity())
+            if presence is not None and presence.state in PRESENCE_AWAY_STATES:
+                return PROFILE_AWAY
+            sleep = self.hass.states.get(self.sleep_entity()) if has_sleep else None
+            if sleep is not None and sleep.state == SLEEP_NIGHT_STATE:
                 return PROFILE_NIGHT
-            if daynight.state == "off":
-                return PROFILE_DAY
+            return PROFILE_HOME
+
+        if has_sleep:
+            sleep = self.hass.states.get(self.sleep_entity())
+            if sleep is not None and sleep.state == SLEEP_NIGHT_STATE:
+                return PROFILE_NIGHT
+            return PROFILE_DAY
 
         return PROFILE_HOME
 

@@ -1,12 +1,15 @@
 {
   "config": {
+    "error": {
+      "need_one_sensor": "Minst én av sensorene (hjemme/borte eller søvn) må settes."
+    },
     "step": {
       "global": {
         "title": "Globale sensorer",
         "description": "Gjelder alle rom som standard. Hvert rom kan overstyres med egne sensorer i innstillingene sine.",
         "data": {
-          "presence_entity": "Global hjemme/borte-sensor (person, binary_sensor eller input_boolean)",
-          "daynight_entity": "Global søvn-sensor (valgfri — binary_sensor eller input_boolean, på = natt)"
+          "presence_entity": "Global hjemme/borte-sensor (valgfri — person, binary_sensor eller input_boolean)",
+          "daynight_entity": "Global søvn-sensor (valgfri — binary_sensor eller input_boolean, på = natt). Minst én av de to må settes."
         }
       },
       "room": {
