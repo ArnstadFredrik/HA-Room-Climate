@@ -31,6 +31,15 @@ DASHBOARD_URL_PATH = "room-climate"
 DASHBOARD_TITLE = "Room Climate"
 DASHBOARD_ICON = "mdi:thermometer"
 
+PROFILE_LABELS = {"home": "Aktiv", "away": "Borte", "day": "Dag", "night": "Natt"}
+PROFILE_ICONS = {
+    "home": "mdi:motion-sensor",
+    "away": "mdi:exit-run",
+    "day": "mdi:weather-sunny",
+    "night": "mdi:weather-night",
+}
+PROFILE_PATHS = {p: f"profil-{p}" for p in PROFILES}
+
 HOME_PATH = "hjem"
 SETTINGS_PATH = "innstillinger"
 
@@ -42,17 +51,17 @@ _CONTROL_ENTITIES = (
 )
 
 
-def _number_entities(hass: HomeAssistant, entry_id: str) -> list[str]:
-    """Synlige profilslidere for rommet (skjulte profiler hoppes over)."""
+def _number_entities(hass: HomeAssistant, entry_id: str) -> list[tuple[str, str]]:
+    """(profil, entity-id) for rommets synlige profilslidere."""
     reg = entity_registry.async_get(hass)
-    ids = []
+    pairs = []
     for profile in PROFILES:
         eid = reg.async_get_entity_id(
             "number", DOMAIN, f"{DOMAIN}_{entry_id}_{profile}_temperature"
         )
         if eid and reg.async_get(eid).hidden_by is None:
-            ids.append(eid)
-    return ids
+            pairs.append((profile, eid))
+    return pairs
 
 
 def _room_override_entity(hass: HomeAssistant, entry_id: str) -> str:
@@ -142,7 +151,7 @@ def _build_views(hass: HomeAssistant) -> list[dict]:
                 "path": _slug(merged.get(CONF_NAME, entry.title)),
                 "floor": floor_name,
                 "climate": _climate_for_room(hass, merged),
-                "numbers": _number_entities(hass, entry.entry_id),
+                "numbers": _number_entities(hass, entry.entry_id),  # [(profil, eid), ...]
                 "override": _room_override_entity(hass, entry.entry_id),
                 "pause": _pause_entity(hass, entry.entry_id),
                 "status": _status_entity(hass, entry.entry_id),
@@ -217,23 +226,7 @@ def _build_views(hass: HomeAssistant) -> list[dict]:
         if thermostats:
             sections.append(_grid({"type": "heading", "heading": "Temperatur"}, *thermostats))
         if room.get("numbers"):
-            # Slidere kommer i PROFILES-rekkefølge → kortets tittel er kun
-            # profilnavnet, og kun synlige profiler tas med (romnavnet er
-            # overflødig på rommets egen side).
-            profile_labels = {
-                "home": "Hjemme",
-                "away": "Borte",
-                "day": "Dag",
-                "night": "Natt",
-            }
-            visible = []
-            reg = entity_registry.async_get(hass)
-            for eid in room["numbers"]:
-                ent = reg.async_get(eid)
-                profile = (
-                    ent.unique_id.rsplit("_", 2)[-2] if ent and ent.unique_id else ""
-                )
-                visible.append((profile_labels.get(profile, profile), eid))
+            # Kort-tittelen er kun profilnavnet; kun synlige profiler medtas.
             sections.append(
                 {
                     "type": "grid",
@@ -244,10 +237,10 @@ def _build_views(hass: HomeAssistant) -> list[dict]:
                             {
                                 "type": "tile",
                                 "entity": eid,
-                                "name": label,
+                                "name": PROFILE_LABELS[profile],
                                 "features": [{"type": "numeric-input", "style": "buttons"}],
                             }
-                            for label, eid in visible
+                            for profile, eid in room["numbers"]
                         ],
                     ],
                 }
@@ -307,6 +300,50 @@ def _build_views(hass: HomeAssistant) -> list[dict]:
             }
         )
 
+    # --- Én visning per profil (subview) ---
+    profile_views: list[dict] = []
+    for profile in PROFILES:
+        tiles = []
+        for room in rooms:
+            eid = next((eid for p, eid in room["numbers"] if p == profile), None)
+            if eid:
+                tiles.append(
+                    {
+                        "type": "tile",
+                        "entity": eid,
+                        "name": room["name"],
+                        "features": [{"type": "numeric-input", "style": "buttons"}],
+                    }
+                )
+        profile_views.append(
+            {
+                "type": "sections",
+                "title": f"Profil – {PROFILE_LABELS[profile]}",
+                "path": PROFILE_PATHS[profile],
+                "subview": True,
+                "max_columns": 2,
+                "badges": [
+                    {
+                        "type": "shortcut",
+                        "label": "Tilbake",
+                        "icon": "mdi:arrow-left",
+                        "tap_action": {
+                            "action": "navigate",
+                            "navigation_path": f"/{DASHBOARD_URL_PATH}/{SETTINGS_PATH}",
+                        },
+                    }
+                ],
+                "sections": [
+                    _grid(
+                        {"type": "heading", "heading": f"Setpunkt – {PROFILE_LABELS[profile]}"},
+                        *tiles,
+                    )
+                ]
+                if tiles
+                else [_grid({"type": "heading", "heading": "Ingen rom bruker denne profilen"})],
+            }
+        )
+
     # --- Innstillinger ---
     control = [eid for eid in _CONTROL_ENTITIES if hass.states.get(eid) is not None]
     settings_sections = []
@@ -317,6 +354,24 @@ def _build_views(hass: HomeAssistant) -> list[dict]:
                 {"type": "entities", "entities": control},
             )
         )
+    settings_sections.append(
+        _grid(
+            {"type": "heading", "heading": "Profiler"},
+            *[
+                {
+                    "type": "tile",
+                    "name": PROFILE_LABELS[profile],
+                    "icon": PROFILE_ICONS[profile],
+                    "vertical": True,
+                    "tap_action": {
+                        "action": "navigate",
+                        "navigation_path": f"/{DASHBOARD_URL_PATH}/{PROFILE_PATHS[profile]}",
+                    },
+                }
+                for profile in PROFILES
+            ],
+        )
+    )
     settings_view = {
         "type": "sections",
         "title": "Innstillinger",
@@ -326,7 +381,7 @@ def _build_views(hass: HomeAssistant) -> list[dict]:
         or [_grid({"type": "heading", "heading": "Ingen globale innstillinger"})],
     }
 
-    return [home_view, *room_views, settings_view]
+    return [home_view, *room_views, *profile_views, settings_view]
 
 
 async def async_update_dashboard(hass: HomeAssistant) -> None:

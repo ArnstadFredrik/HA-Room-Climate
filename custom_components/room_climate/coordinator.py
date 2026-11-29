@@ -70,12 +70,19 @@ class RoomClimateCoordinator:
         self.pause_until: Any = None
         self._pause_unsub: Any = None
         self._unsub: list = []
+        self._unsub_state: Any = None
 
     async def async_setup(self) -> None:
-        track_entities = [OVERRIDE_ENTITY_ID, self.room_override_entity()]
+        self._unsub.append(async_track_time_interval(self.hass, self._tick, TICK_INTERVAL))
+        self._track_state(self._track_entities())
+        self.recalculate()
+
+    def _track_entities(self) -> list[str]:
+        """Alle entiteter som skal utløse rekalkulering (dedupet)."""
         global_conf = self._global()
+        track_entities = [OVERRIDE_ENTITY_ID, self.room_override_entity()]
         for entity_id in (
-            self.presence_entity(),
+            self.room_presence_entity(),
             global_conf.get(CONF_PRESENCE_ENTITY, ""),
             self.sleep_entity(),
             global_conf.get(CONF_DAYNIGHT_ENTITY, ""),
@@ -83,12 +90,20 @@ class RoomClimateCoordinator:
         ):
             if entity_id:
                 track_entities.append(entity_id)
-        self._unsub.append(
-            async_track_state_change_event(
-                self.hass, list(dict.fromkeys(track_entities)), self._sensor_changed
+        return list(dict.fromkeys(track_entities))
+
+    def _track_state(self, entities: list[str]) -> None:
+        if entities:
+            self._unsub_state = async_track_state_change_event(
+                self.hass, entities, self._sensor_changed
             )
-        )
-        self._unsub.append(async_track_time_interval(self.hass, self._tick, TICK_INTERVAL))
+
+    async def async_reconfigure(self) -> None:
+        """Registrer tilstands-trackere på nytt etter options-endring."""
+        if self._unsub_state is not None:
+            self._unsub_state()
+            self._unsub_state = None
+        self._track_state(self._track_entities())
         self.recalculate()
 
     def register_number(self, profile: str, entity: Any) -> None:
@@ -104,7 +119,7 @@ class RoomClimateCoordinator:
         if self.pause_until is not None and dt_util.utcnow() < self.pause_until:
             return "pause"
         return {
-            PROFILE_HOME: "hjemme",
+            PROFILE_HOME: "aktiv",
             PROFILE_AWAY: "borte",
             PROFILE_DAY: "dag",
             PROFILE_NIGHT: "natt",
@@ -120,11 +135,17 @@ class RoomClimateCoordinator:
     def _global(self) -> dict[str, Any]:
         return self.hass.data.get(DOMAIN, {}).get("global", {})
 
+    def global_presence_entity(self) -> str:
+        """Global hjemme/borte-sensor (fra fellesoppsettet)."""
+        return self._global().get(CONF_PRESENCE_ENTITY, "")
+
+    def room_presence_entity(self) -> str:
+        """Rommets egen presence-sensor («rom i bruk» → Aktiv). Ikke arvet."""
+        return self._options().get(CONF_PRESENCE_ENTITY, "")
+
     def presence_entity(self) -> str:
-        """Rom-override har forrang, ellers global hjemme/borte-sensor."""
-        return self._options().get(CONF_PRESENCE_ENTITY) or self._global().get(
-            CONF_PRESENCE_ENTITY, ""
-        )
+        """Kompatibilitet: rom-override har forrang, ellers global."""
+        return self.room_presence_entity() or self.global_presence_entity()
 
     def sleep_entity(self) -> str:
         """Rom-override har forrang, ellers global søvn-sensor."""
@@ -177,20 +198,18 @@ class RoomClimateCoordinator:
         return {}
 
     def sync_profile_visibility(self) -> None:
-        """Skjul setpunkt-entiteter for profiler som ikke er i bruk.
+        """Skjul setpunkt-entiteter for profiler som ikke er i bruk for rommet.
 
-        Hjemme/Borte krever presence-sensor; Natt krever søvn-sensor;
-        Dag krever søvn-sensor OG fravær av presence-sensor (Hjemme
-        overstyrer Dag når begge er satt).
+        Aktiv krever rom-egen presence-sensor («rom i bruk»); Borte krever
+        global hjemme/borte-sensor; Natt krever søvn-sensor; Dag er alltid
+        base og alltid synlig.
         """
         reg = entity_registry.async_get(self.hass)
-        has_presence = bool(self.presence_entity())
-        has_sleep = bool(self.sleep_entity())
         available = {
-            PROFILE_HOME: has_presence,
-            PROFILE_AWAY: has_presence,
-            PROFILE_NIGHT: has_sleep,
-            PROFILE_DAY: has_sleep and not has_presence,
+            PROFILE_HOME: bool(self.room_presence_entity()),
+            PROFILE_AWAY: bool(self.global_presence_entity()),
+            PROFILE_NIGHT: bool(self.sleep_entity()),
+            PROFILE_DAY: True,
         }
         for profile in PROFILES:
             eid = reg.async_get_entity_id(
@@ -361,38 +380,40 @@ class RoomClimateCoordinator:
                 )
 
     def _compute_profile(self) -> str:
-        """Prioritet: override > borte > natt > hjemme > dag.
+        """Prioritet: override > borte > natt > aktiv > dag.
 
-        Hjemme er basis når presence er satt; Natt gjelder bare ved søvn PÅ.
-        Dag er bare aktiv når rommet har søvn-sensor men ingen presence-sensor.
+        - Borte: global hjemme/borte-sensor på «borte» (alle rom).
+        - Natt: søvn-sensor PÅ (alle rom med søvn-sensor).
+        - Aktiv: rommets egen presence-sensor utløst (rom i bruk).
+        - Dag: basis ellers — «ikke kaldt, men ikke varmet for opphold».
         """
         if self.override_active():
             return PROFILE_OVERRIDE
 
-        has_presence = bool(self.presence_entity())
-        has_sleep = bool(self.sleep_entity())
-
-        if has_presence:
-            presence = self.hass.states.get(self.presence_entity())
-            if presence is not None and presence.state in PRESENCE_AWAY_STATES:
+        if self.global_presence_entity():
+            glob = self.hass.states.get(self.global_presence_entity())
+            if glob is not None and glob.state in PRESENCE_AWAY_STATES:
                 return PROFILE_AWAY
-            sleep = self.hass.states.get(self.sleep_entity()) if has_sleep else None
-            if sleep is not None and sleep.state == SLEEP_NIGHT_STATE:
-                return PROFILE_NIGHT
+
+        room_pres = self.hass.states.get(self.room_presence_entity()) if self.room_presence_entity() else None
+        if room_pres is not None and room_pres.state == SLEEP_NIGHT_STATE:
+            # rom i bruk (on/home) slår ut Natt og Dag
             return PROFILE_HOME
 
-        if has_sleep:
+        if self.sleep_entity():
             sleep = self.hass.states.get(self.sleep_entity())
             if sleep is not None and sleep.state == SLEEP_NIGHT_STATE:
                 return PROFILE_NIGHT
-            return PROFILE_DAY
 
-        return PROFILE_HOME
+        return PROFILE_DAY
 
     async def async_shutdown(self) -> None:
         if self._pause_unsub is not None:
             self._pause_unsub()
             self._pause_unsub = None
+        if self._unsub_state is not None:
+            self._unsub_state()
+            self._unsub_state = None
         for unsub in self._unsub:
             unsub()
         self._unsub.clear()

@@ -23,7 +23,7 @@
   },
   "entity": {
     "number": {
-      "profile_home": {"name": "Hjemme-temperatur"},
+      "profile_home": {"name": "Aktiv-temperatur"},
       "profile_away": {"name": "Borte-temperatur"},
       "profile_day": {"name": "Dag-temperatur"},
       "profile_night": {"name": "Natt-temperatur"},

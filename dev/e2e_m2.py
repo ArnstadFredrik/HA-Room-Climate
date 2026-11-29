@@ -87,11 +87,11 @@ async def main():
             t = await temp()
             check("away-slider 15.0 → climate følger", t == 15.0, f"temp={t}")
 
-            # 2: hjemme-profil (noen hjemme on) → default 21.0
+            # 2: hjemme-presence on + sove av → dag-profil er nå basis (21.0)
             await call("input_boolean", "turn_on", {"entity_id": "input_boolean.hjemme"})
             await asyncio.sleep(1.5)
             t = await temp()
-            check("hjemme-profil → 21.0", t == 21.0, f"temp={t}")
+            check("dag-profil (basis) → 21.0", t == 21.0, f"temp={t}")
 
             # 3: natt-profil (sove on) → default 18.0
             await call("input_boolean", "turn_on", {"entity_id": "input_boolean.sove"})

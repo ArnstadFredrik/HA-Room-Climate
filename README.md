@@ -1,7 +1,7 @@
 # Room Climate
 
 Custom integration for Home Assistant som styrer eksisterende climate-entities
-per rom etter profilbaserte setpunkter: **Hjemme / Borte / Dag / Natt**.
+per rom etter profilbaserte setpunkter: **Borte / Natt / Aktiv / Dag**.
 
 Integrasjonen er en bakgrunns-scheduler — den lager ingen ny climate-entity,
 men kaller `climate.set_temperature` på entitetene du velger per rom.
@@ -11,10 +11,14 @@ men kaller `climate.set_temperature` på entitetene du velger per rom.
 - **Én entry per rom** — velg rom fra HAs områder (med etasjer), og hvilke
   climate-entities som skal styres
 - **Globale sensorer**: hjemme/borte (person eller binary_sensor) og valgfri
-  søvn-sensor (på = natt) settes én gang og gjelder alle rom
-- **Per-rom overstyring** av begge sensorer ved behov
-- **Profiler per rom**: Hjemme / Borte / Dag / Natt med setpunkt og valgfri
-  hvac-modus — justerbare som sliders direkte i dashboaret
+  søvn-sensor (på = natt) settes én gang og gjelder alle rom. Minst én av
+  dem kreves
+- **Rom-presence**: rom med egen presence-sensor («rom i bruk») får en
+  **Aktiv**-profil som varmer rommet når det er i bruk — fellesrom
+  (stue, kjøkken) lar feltet stå tomt og får Dag hele dagen
+- **Profiler per rom**: Borte / Natt / Aktiv / Dag med setpunkt og valgfri
+  hvac-modus — justerbare som ±-kontroller direkte i dashboaret, også samlet
+  per profil (én side per profil)
 - **Manuell endring respekteres**: endrer du temp på termostaten, pauser
   styringen for rommet i konfigurerbar tid (pause-entitet per rom, standard
   2 timer), deretter gjenopprettes profilen
@@ -38,19 +42,20 @@ Alternativt: kopier `custom_components/room_climate/` til
    søvn-sensor. Lagres globalt og gjelder alle rom.
 2. **Rom**: velg område (eller skriv inn navn) og climate-entities. Flere
    rom = gjenta.
-3. **Rominnstillinger**: profilsetpunkter, hvac-modus per profil,
-   sensor-override per rom og pause-varighet etter manuell endring.
+3. **Rominnstillinger**: rom-presence («rom i bruk» → Aktiv; tom for
+   fellesrom), profilsetpunkter, hvac-modus per profil og pause-varighet
+   etter manuell endring.
 
 ## Profillogikk
 
-Prioritet: **Override > Borte > Natt/Dag > Hjemme**
+Prioritet: **Override > Borte > Natt > Aktiv (rom i bruk) > Dag (basis)**
 
 | Profil | Trigges av |
 |---|---|
-| Borte | Presence-sensor er away/off |
+| Borte | Global presence-sensor er off/away |
 | Natt | Søvn-sensor er på |
-| Dag | Søvn-sensor er av |
-| Hjemme | ingen søvn-sensor valgt |
+| Aktiv | Rommets egen presence-sensor («rom i bruk») er på |
+| Dag | Basis — ingen av de over |
 
 ## Utvikling
 

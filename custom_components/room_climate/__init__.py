@@ -114,6 +114,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
     coordinator = hass.data[DOMAIN].get(entry.entry_id)
     if coordinator is not None:
-        coordinator.recalculate()
+        # Sensorvalg kan ha endret seg — registrer trackere på nytt slik at
+        # nye/andre presence- og søvn-entiteter faktisk overvåkes.
+        await coordinator.async_reconfigure()
         coordinator.sync_profile_visibility()
     await room_dashboard.async_update_dashboard(hass)

@@ -52,16 +52,17 @@ async def main():
         def domain_svc(eid, svc):
             return f"{eid.split('.')[0]}/{svc}"
 
-        # Sett input_boolean.hjemme som rom-override for presence
+        # Sett sensorer: presence = rom_i_bruk (rom i bruk → Aktiv),
+        # søvn = input_boolean.sove (på = natt). Begge input_boolean.
         r = await session.post(BASE, headers=HDR, json={"handler": entry_id})
         flow = await r.json()
         assert flow["type"] == "form", flow
-        names = [f["name"] for f in flow["data_schema"]]
-        check("input_boolean tillatt i presence-selektor", names and True)
         r = await session.post(f"{BASE}/{flow['flow_id']}", headers=HDR,
-                               json={"presence_entity": "input_boolean.hjemme"})
+                               json={"presence_entity": "input_boolean.rom_i_bruk",
+                                     "daynight_entity": "input_boolean.sove"})
         res = await r.json()
-        check("options lagrer input_boolean som presence", res.get("type") == "create_entry", str(res.get("type")))
+        check("options lagrer input_boolean-sensorer", res.get("type") == "create_entry", str(res.get("type")))
+        await asyncio.sleep(2)
 
         await asyncio.sleep(2)
         hjem = await session.get(
@@ -69,38 +70,66 @@ async def main():
             headers={"Authorization": f"Bearer {TOKEN}"})
         print("hjemme:", (await hjem.json())["state"])
 
-        # hjemme off → profil borte (away 17)
+        # Robusthet: simulerings-automatiseringa toggler hjemme/sove på
+        # minutt 0/30/45 — slå den av under testen.
+        r = await session.post(
+            f"{'http://localhost:8123'}/api/services/input_boolean/turn_off",
+            headers=HDR, json={"entity_id": "input_boolean.simulering"})
+        await asyncio.sleep(0.5)
+
+        # 1: hjemme off (global borte) + rom i bruk → borte vinner
         r = await s2.post(
             f"{BASE.rsplit('/api', 1)[0]}/api/services/input_boolean/turn_off",
             headers={"Authorization": f"Bearer {TOKEN}"}, json={"entity_id": "input_boolean.hjemme"})
+        r = await s2.post(
+            f"{BASE.rsplit('/api', 1)[0]}/api/services/input_boolean/turn_on",
+            headers={"Authorization": f"Bearer {TOKEN}"}, json={"entity_id": "input_boolean.rom_i_bruk"})
         await asyncio.sleep(2)
-        check("input_boolean off → borte", await status() == "borte", await status())
+        check("global borte vinner over rom i bruk", await status() == "borte", await status())
 
-        # hjemme on → hjemme (dag, siden sove av)
+        # 2: hjemme on + rom ikke i bruk + sove av → dag (basis)
         r = await s2.post(
             f"{BASE.rsplit('/api', 1)[0]}/api/services/input_boolean/turn_on",
             headers={"Authorization": f"Bearer {TOKEN}"}, json={"entity_id": "input_boolean.hjemme"})
+        r = await s2.post(
+            f"{BASE.rsplit('/api', 1)[0]}/api/services/input_boolean/turn_off",
+            headers={"Authorization": f"Bearer {TOKEN}"}, json={"entity_id": "input_boolean.rom_i_bruk"})
         await asyncio.sleep(2)
-        check("input_boolean on → dag (hjemme)", await status() == "dag", await status())
+        check("dag er basis → dag", await status() == "dag", await status())
 
-        # ---- søvn-sensor som input_boolean: sett sove som dag/natt-override ----
-        r = await session.post(BASE, headers=HDR, json={"handler": entry_id})
-        flow = await r.json()
-        await session.post(f"{BASE}/{flow['flow_id']}", headers=HDR,
-                           json={"daynight_entity": "input_boolean.sove"})
-        await asyncio.sleep(2)
-        # sove på → natt
+        # 3: rom i bruk + sover → aktiv (aktiv slår ut natt)
+        r = await s2.post(
+            f"{BASE.rsplit('/api', 1)[0]}/api/services/input_boolean/turn_on",
+            headers={"Authorization": f"Bearer {TOKEN}"}, json={"entity_id": "input_boolean.rom_i_bruk"})
         r = await s2.post(
             f"{BASE.rsplit('/api', 1)[0]}/api/services/input_boolean/turn_on",
             headers={"Authorization": f"Bearer {TOKEN}"}, json={"entity_id": "input_boolean.sove"})
         await asyncio.sleep(2)
-        check("søvn input_boolean on → natt", await status() == "natt", await status())
+        check("rom i bruk + sover → aktiv", await status() == "aktiv", await status())
+
+        # 4: rom i bruk av + sover → natt
+        r = await s2.post(
+            f"{BASE.rsplit('/api', 1)[0]}/api/services/input_boolean/turn_off",
+            headers={"Authorization": f"Bearer {TOKEN}"}, json={"entity_id": "input_boolean.rom_i_bruk"})
+        await asyncio.sleep(2)
+        check("ikke i bruk + sover → natt", await status() == "natt", await status())
+
+        # 5: rom i bruk av + våken → dag
         r = await s2.post(
             f"{BASE.rsplit('/api', 1)[0]}/api/services/input_boolean/turn_off",
             headers={"Authorization": f"Bearer {TOKEN}"}, json={"entity_id": "input_boolean.sove"})
         await asyncio.sleep(2)
-        # hjemme on → dag
-        check("søvn input_boolean off → dag", await status() == "dag", await status())
+        check("ikke i bruk + våken → dag", await status() == "dag", await status())
+
+        # rydd: rom i bruk av + hjemme av (ren utgangstilstand for m2/m3)
+        r = await s2.post(
+            f"{BASE.rsplit('/api', 1)[0]}/api/services/input_boolean/turn_off",
+            headers={"Authorization": f"Bearer {TOKEN}"}, json={"entity_id": "input_boolean.rom_i_bruk"})
+        r = await s2.post(
+            f"{BASE.rsplit('/api', 1)[0]}/api/services/input_boolean/turn_off",
+            headers={"Authorization": f"Bearer {TOKEN}"}, json={"entity_id": "input_boolean.hjemme"})
+        await asyncio.sleep(1)
+        check("input_boolean-sensorer i bruk for rommet", await status() in ("dag", "borte", "natt"), await status())
 
     await s2.close()
 

@@ -7,19 +7,23 @@ Custom integration som styrer eksisterende climate-entities per rom/sone etter p
 
 - **Én config entry per rom/sone.** Config flow + options flow i HA-UI, ingen YAML.
 - **Globale sensorer:** første oppsett spør om global hjemme/borte-sensor og global søvn-sensor. Lagres i integrasjonens egen Store (`.storage/room_climate_global`). Hvert rom kan overstyres med egne sensorer i options flow — tomt felt = arv fra global.
-- **Profiler per rom:** `Hjemme`, `Borte`, `Dag`, `Natt`. Hver profil har setpunkt (`temperature`) og valgfri `hvac_mode` (f.eks. `off` når borte).
-- **Aktiv profil styres av sensorene:** global eller rom-override.
-  - Presence-entity (person/binary_sensor) → `Borte` når away, ellers Hjemme-sporet.
-  - Søvn-sensor (på = natt) → velger `Natt` eller `Dag` når hjemme.
-  - Prioritet: `Borte` > `Natt`/`Dag`. Ingen søvn-sensor → `Hjemme`-profilen gjelder døgnet rundt.
+- **Profiler per rom (v0.4.0, ny modell):** `Borte`, `Natt`, `Aktiv` (intern nøkkel fortsatt `home`), `Dag`. Hver profil har setpunkt (`temperature`) og valgfri `hvac_mode`.
+- **Aktiv profil styres av sensorene:** global hjemme/borte + søvn, pluss rommets egen presence («rom i bruk» — satte i rom-innstillingene; tom = fellesrom).
+  - Global borte → `Borte` (alle rom — vinner over rom i bruk).
+  - Rom i bruk → `Aktiv` (varmere enn Dag; vinner over Natt).
+  - Søvn på → `Natt` (rom som er i bruk blir værende på `Aktiv`).
+  - Ellers → `Dag` = basis («ikke kaldt, men ikke varmet for opphold»).
+  - Prioritet: `Override` > `Borte` > `Natt` > `Aktiv` > `Dag`.
 - **Klima-entities valgfritt:** velger du ingen, styres hele området (`climate.set_temperature` med `area_id`) — forutsetter at entitetene ligger i riktig område og er kjent i entity-registry (ekte integrasjoner: ja; YAML-entities må ha unique_id). Eksplisitt valgte entities overstyrer området.
-- **Profilvalg (v0.3.2):** minst én av sensorene kreves. Kun hjemme/borte → Dag/Natt skjules. Kun søvn → Hjemme/Borte skjules, Dag/Natt gjelder uansett presence. Begge → Hjemme er basis (overstyrer Dag; Natt ved søvn PÅ). Skjulte profiler skjules via `RegistryEntryHider.INTEGRATION` og tas ut av dashboaret.
+- **Profilvalg (v0.4.0):** minst én av de globale sensorene kreves (presence eller søvn). Aktiv-skjerming: Aktiv er kun tilgjengelig for rom med rom-presence; Borte vises kun når global presence er satt; Natt kun når søvn-sensor er satt; Dag alltid. Skjulte profiler skjules via `RegistryEntryHider.INTEGRATION` og tas ut av dashboaret. Options-endring re-registrerer tilstands-trackerne (`async_reconfigure`).
 ```
-Presens | Søvn | Profil
-away    |  —   | Borte
-hjemme  |  av  | Hjemme (begge satt) / Dag (kun søvn)
-hjemme  |  på  | Natt
+Global   | Rom i bruk | Søvn | Profil
+borte    |    —       |  —   | Borte
+hjemme   |  på        |  —   | Aktiv (også ved søvn)
+hjemme   |  av        | på   | Natt
+hjemme   |  av        | av   | Dag (basis)
 ```
+- **Dashboard (v0.4.0):** én visning per profil (subview) med alle roms setpunkter for den profilen; navigasjon fra Profiler-tiles på Innstillinger-siden.
 - **Override-bryter (global):** integrasjonen lager `switch.room_climate_override` — når PÅ står all styring helt stille, ingen kommandoer uansett profil. Per-rom override kommer senere (M3).
 - **Eget dashboard:** integrasjonen oppretter et Lovelace-dashboard («Room Climate») som viser rom gruppert etter etasjer (fra area/floor-registry), med termostat-kort per rom og profiloppsett. Dashboardet oppdateres når rom legges til/fjernes.
 

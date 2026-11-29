@@ -30,7 +30,7 @@ from .const import (
 from .coordinator import RoomClimateCoordinator
 
 PROFILE_ICONS = {
-    "home": "mdi:home-thermometer",
+    "home": "mdi:motion-sensor",
     "away": "mdi:exit-run",
     "day": "mdi:weather-sunny",
     "night": "mdi:weather-night",

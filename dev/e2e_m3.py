@@ -102,11 +102,11 @@ async def main():
             t = await temp()
             check("rom-override blokkerer hjemme-profil", t == 17.0, f"temp={t}")
 
-            # --- F: rom-override av → hjemme-profil 21.0 ---
+            # --- F: rom-override av → rom i bruk = aktiv 21.0 ---
             await call("switch", "turn_off", {"entity_id": room_ov})
             await asyncio.sleep(3)
             t = await temp()
-            check("rom-override av → hjemme 21.0", t == 21.0, f"temp={t}")
+            check("rom-override av → aktiv 21.0", t == 21.0, f"temp={t}")
 
             # --- G: rydd opp — utgangstilstand ---
             await call("input_boolean", "turn_off", {"entity_id": "input_boolean.hjemme"})
