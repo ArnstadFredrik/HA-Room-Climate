@@ -18,6 +18,7 @@ from .const import (
     CONF_NAME,
     CONF_OVERRIDE_DURATION,
     CONF_PRESENCE_ENTITY,
+    CONF_ROOM_OVERRIDE_EXTERNAL,
     DEFAULT_OVERRIDE_DURATION,
     DOMAIN,
     HVAC_MODES,
@@ -145,6 +146,9 @@ class RoomClimateOptionsFlow(config_entries.OptionsFlow):
             ),
             vol.Optional(CONF_DAYNIGHT_ENTITY, description=suggested(CONF_DAYNIGHT_ENTITY)): selector.EntitySelector(
                 selector.EntitySelectorConfig(domain=["binary_sensor", "input_boolean"])
+            ),
+            vol.Optional(CONF_ROOM_OVERRIDE_EXTERNAL, description=suggested(CONF_ROOM_OVERRIDE_EXTERNAL)): selector.EntitySelector(
+                selector.EntitySelectorConfig(domain=["switch", "input_boolean", "binary_sensor"])
             ),
         }
         for profile in PROFILES:

@@ -22,7 +22,10 @@ men kaller `climate.set_temperature` på entitetene du velger per rom.
 - **Manuell endring respekteres**: endrer du temp på termostaten, pauser
   styringen for rommet i konfigurerbar tid (pause-entitet per rom, standard
   2 timer), deretter gjenopprettes profilen
-- **Override-bryter per rom og global** — PÅ = null automatikk
+- **Override-bryter per rom og global** — PÅ = null automatikk. Rom-bryteren
+  kan styres av en **ekstern entitet** (switch/input_boolean/binary_sensor,
+  velges i rominnstillingene): entitet på = override på, og bryteren
+  speiler tilstanden
 - **Auto-generert dashbord** (sections): hovedside med alle rom, én side per
   rom (termostat + +/- kontroller for profilene) og innstillinger-side
 - Ingen spam av enheter: kommandoer sendes kun ved faktisk endring

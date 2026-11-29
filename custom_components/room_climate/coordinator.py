@@ -38,6 +38,7 @@ from .const import (
     CONF_NAME,
     CONF_OVERRIDE_DURATION,
     CONF_PRESENCE_ENTITY,
+    CONF_ROOM_OVERRIDE_EXTERNAL,
     DEFAULT_OVERRIDE_DURATION,
     DOMAIN,
     OVERRIDE_ENTITY_ID,
@@ -71,6 +72,9 @@ class RoomClimateCoordinator:
         self._pause_unsub: Any = None
         self._unsub: list = []
         self._unsub_state: Any = None
+        self.override_switches: list = []
+        # Manuell override pr rom (bryteren skriver hit — aldri egen state).
+        self.room_override_manual: bool = False
 
     async def async_setup(self) -> None:
         self._unsub.append(async_track_time_interval(self.hass, self._tick, TICK_INTERVAL))
@@ -86,6 +90,7 @@ class RoomClimateCoordinator:
             global_conf.get(CONF_PRESENCE_ENTITY, ""),
             self.sleep_entity(),
             global_conf.get(CONF_DAYNIGHT_ENTITY, ""),
+            self.external_override_entity(),
             *self.target_entities(),
         ):
             if entity_id:
@@ -105,6 +110,14 @@ class RoomClimateCoordinator:
             self._unsub_state = None
         self._track_state(self._track_entities())
         self.recalculate()
+        # Override-bryteren kan nå speile en annen ekstern entitet.
+        for sw in self.override_switches:
+            sw.async_reconfigure()
+
+    def register_override_switch(self, switch: Any) -> None:
+        """RoomOverrideSwitch meldes på for oppdatering ved reconfigure."""
+        if switch not in self.override_switches:
+            self.override_switches.append(switch)
 
     def register_number(self, profile: str, entity: Any) -> None:
         self.number_entities[profile] = entity
@@ -160,6 +173,21 @@ class RoomClimateCoordinator:
             reg.async_get_entity_id("switch", DOMAIN, f"{DOMAIN}_{self.entry.entry_id}_override")
             or ""
         )
+
+    def external_override_entity(self) -> str:
+        """Ekstern entitet som styrer rommets override (valgfri)."""
+        return self._options().get(CONF_ROOM_OVERRIDE_EXTERNAL) or ""
+
+    def room_override_on(self) -> bool:
+        """Rommets override: manuell bryter-flagg ELLER ekstern entitet på."""
+        if self.room_override_manual:
+            return True
+        ext = self.external_override_entity()
+        if ext:
+            st = self.hass.states.get(ext)
+            if st is not None and st.state == "on":
+                return True
+        return False
 
     def target_entities(self) -> list[str]:
         """Entitetene styringen gjelder (brukes for tilstandssjekk/dedup).
@@ -222,11 +250,10 @@ class RoomClimateCoordinator:
                 reg.async_update_entity(eid, hidden_by=desired)
 
     def override_active(self) -> bool:
-        """Global override-bryter ELLER dette rommets egen bryter."""
+        """Global bryter ELLER dette rommets override (bryter/ekstern)."""
         if self.hass.states.is_state(OVERRIDE_ENTITY_ID, "on"):
             return True
-        room_switch = self.room_override_entity()
-        return bool(room_switch) and self.hass.states.is_state(room_switch, "on")
+        return self.room_override_on()
 
     def pause_minutes(self) -> int:
         """Pause-varighet fra number-entitet, ellers options/standard."""

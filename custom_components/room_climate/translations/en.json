@@ -45,7 +45,8 @@
           "climate_entities": "Climate entities to control (optional — empty = all in the area)",
           "presence_entity": "Presence sensor for this room (empty = inherit global; person, binary_sensor or input_boolean)",
           "daynight_entity": "Sleep sensor for this room (empty = inherit global; binary_sensor or input_boolean, on = night)",
-          "home_hvac_mode": "Mode – Home",
+          "room_override_external": "External override entity (optional: a switch/input_boolean/binary_sensor that sets this room's override on = control stops)",
+          "home_hvac_mode": "Mode – Active",
           "away_hvac_mode": "Mode – Away",
           "day_hvac_mode": "Mode – Day",
           "night_hvac_mode": "Mode – Night"

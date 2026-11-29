@@ -45,7 +45,8 @@
           "climate_entities": "Klima-entities som styres (valgfritt — tomt = alle i området)",
           "presence_entity": "Presence-sensor for dette rommet (tom = arver global; person, binary_sensor eller input_boolean)",
           "daynight_entity": "Søvn-sensor for dette rommet (tom = arver global; binary_sensor eller input_boolean, på = natt)",
-          "home_hvac_mode": "Modus – Hjemme",
+          "room_override_external": "Ekstern override-entitet (valgfri: en switch/input_boolean/binary_sensor som setter rommets override på = styring stoppes)",
+          "home_hvac_mode": "Modus – Aktiv",
           "away_hvac_mode": "Modus – Borte",
           "day_hvac_mode": "Modus – Dag",
           "night_hvac_mode": "Modus – Natt"

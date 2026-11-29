@@ -9,6 +9,7 @@ CONF_CLIMATE_ENTITIES = "climate_entities"
 CONF_PRESENCE_ENTITY = "presence_entity"
 CONF_DAYNIGHT_ENTITY = "daynight_entity"
 CONF_OVERRIDE_DURATION = "override_duration"
+CONF_ROOM_OVERRIDE_EXTERNAL = "room_override_external"
 
 # Profiler
 PROFILE_HOME = "home"
