@@ -58,8 +58,8 @@ async def main():
         flow = await r.json()
         assert flow["type"] == "form", flow
         r = await session.post(f"{BASE}/{flow['flow_id']}", headers=HDR,
-                               json={"presence_entity": "input_boolean.rom_i_bruk",
-                                     "daynight_entity": "input_boolean.sove"})
+                               json={"styring": {"presence_entity": "input_boolean.rom_i_bruk",
+                                          "daynight_entity": "input_boolean.sove"}})
         res = await r.json()
         check("options lagrer input_boolean-sensorer", res.get("type") == "create_entry", str(res.get("type")))
         await asyncio.sleep(2)

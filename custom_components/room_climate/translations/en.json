@@ -23,33 +23,59 @@
   },
   "entity": {
     "number": {
-      "profile_home": {"name": "Active temperature"},
-      "profile_away": {"name": "Away temperature"},
-      "profile_day": {"name": "Day temperature"},
-      "profile_night": {"name": "Night temperature"},
-      "pause_duration": {"name": "Pause duration"}
+      "profile_home": {
+        "name": "Active temperature"
+      },
+      "profile_away": {
+        "name": "Away temperature"
+      },
+      "profile_day": {
+        "name": "Day temperature"
+      },
+      "profile_night": {
+        "name": "Night temperature"
+      },
+      "pause_duration": {
+        "name": "Pause duration"
+      }
     },
     "switch": {
-      "global_override": {"name": "Room Climate Override"},
-      "room_override": {"name": "Override"}
+      "global_override": {
+        "name": "Room Climate Override"
+      },
+      "room_override": {
+        "name": "Override"
+      }
     },
     "sensor": {
-      "room_status": {"name": "Status"}
+      "room_status": {
+        "name": "Status"
+      }
     }
   },
   "options": {
     "step": {
       "init": {
         "title": "Room settings",
-        "data": {
-          "climate_entities": "Climate entities to control (optional — empty = all in the area)",
-          "presence_entity": "Presence sensor for this room (empty = inherit global; person, binary_sensor or input_boolean)",
-          "daynight_entity": "Sleep sensor for this room (empty = inherit global; binary_sensor or input_boolean, on = night)",
-          "room_override_external": "External override entity (optional: a switch/input_boolean/binary_sensor that sets this room's override on = control stops)",
-          "home_hvac_mode": "Mode – Active",
-          "away_hvac_mode": "Mode – Away",
-          "day_hvac_mode": "Mode – Day",
-          "night_hvac_mode": "Mode – Night"
+        "sections": {
+          "styring": {
+            "name": "Sensors and override",
+            "data": {
+              "climate_entities": "Climate entities to control (optional — empty = all in the area)",
+              "presence_entity": "Presence sensor for this room (empty = inherit global; person, binary_sensor or input_boolean)",
+              "daynight_entity": "Sleep sensor for this room (empty = inherit global; binary_sensor or input_boolean, on = night)",
+              "room_override_external": "External override entity (optional: a switch/input_boolean/binary_sensor that sets this room's override on = control stops)"
+            }
+          },
+          "moduser": {
+            "name": "Mode per profile",
+            "data": {
+              "home_hvac_mode": "Mode – Active",
+              "away_hvac_mode": "Mode – Away",
+              "day_hvac_mode": "Mode – Day",
+              "night_hvac_mode": "Mode – Night"
+            }
+          }
         }
       }
     }

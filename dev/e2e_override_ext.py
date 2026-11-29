@@ -53,9 +53,9 @@ async def main():
             check(f"options: {list(data.keys())}", res.get("type") == "create_entry", str(res.get("errors", "")))
             await asyncio.sleep(2)
 
-        await options({"presence_entity": "input_boolean.rom_i_bruk",
-                       "daynight_entity": "input_boolean.sove",
-                       "room_override_external": ext})
+        await options({"styring": {"presence_entity": "input_boolean.rom_i_bruk",
+                                  "daynight_entity": "input_boolean.sove",
+                                  "room_override_external": ext}})
 
         # 1: baseline — ingenting overstyrer → borte
         check("utgang borte", await state(status_eid) == "borte", await state(status_eid))

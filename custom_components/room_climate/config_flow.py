@@ -6,7 +6,7 @@ from typing import Any
 
 import voluptuous as vol
 
-from homeassistant import config_entries
+from homeassistant import config_entries, data_entry_flow
 from homeassistant.core import callback
 from homeassistant.helpers import area_registry, floor_registry, selector
 
@@ -115,45 +115,88 @@ class RoomClimateConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class RoomClimateOptionsFlow(config_entries.OptionsFlow):
-    """Sensor-override per rom, hvac-moduser og pause-varighet per entitet.
+    """Rominnstillinger i to seksjoner: sensorer/overprøving og moduser.
 
     NB: `config_entry` er auto-levert egenskap i moderne HA — aldri tildelt
     i __init__ (skill-lesson: 500 i options-flow ellers).
     Tom sensor = arv fra global oppsett.
+    Seksjonene (data_entry_flow.section) valger flate nøkler igjen i
+    create_entry — entry.options forblir flatt.
     """
+
+    SENSOR_KEYS = (
+        CONF_CLIMATE_ENTITIES,
+        CONF_PRESENCE_ENTITY,
+        CONF_DAYNIGHT_ENTITY,
+        CONF_ROOM_OVERRIDE_EXTERNAL,
+    )
+    MODE_KEYS = tuple(f"{p}_hvac_mode" for p in PROFILES)
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None):
         if user_input is not None:
-            return self.async_create_entry(title="", data=user_input)
+            # Seksjonert skjema → nested input; lagre flatt så options-formatet
+            # og resten av integrasjonen er uendret.
+            flat: dict[str, Any] = {}
+            for section_name in ("styring", "moduser"):
+                flat.update(user_input.get(section_name) or {})
+            return self.async_create_entry(title="", data=flat)
 
         current = {**self.config_entry.data, **self.config_entry.options}
-        return self.async_show_form(step_id="init", data_schema=self._build_schema(current))
+        schema = self._build_schema()
+        return self.async_show_form(
+            step_id="init",
+            data_schema=schema,
+        )
+
+    def _suggested(self) -> dict[str, Any]:
+        """Nested suggested_values til add_suggested_values_to_schema."""
+        current = {**self.config_entry.data, **self.config_entry.options}
+        return {
+            "styring": {k: current.get(k) for k in self.SENSOR_KEYS if k in current},
+            "moduser": {k: current.get(k) for k in self.MODE_KEYS if k in current},
+        }
 
     @callback
-    def _build_schema(self, current: dict[str, Any]) -> vol.Schema:
-        def suggested(key: str, fallback=None):
-            return {"suggested_value": current.get(key, fallback)}
-
-        fields = {
-            vol.Optional(
-                CONF_CLIMATE_ENTITIES,
-                description=suggested(CONF_CLIMATE_ENTITIES),
-            ): selector.EntitySelector(
-                selector.EntitySelectorConfig(domain="climate", multiple=True)
-            ),
-            vol.Optional(CONF_PRESENCE_ENTITY, description=suggested(CONF_PRESENCE_ENTITY)): selector.EntitySelector(
-                selector.EntitySelectorConfig(domain=["person", "binary_sensor", "input_boolean"])
-            ),
-            vol.Optional(CONF_DAYNIGHT_ENTITY, description=suggested(CONF_DAYNIGHT_ENTITY)): selector.EntitySelector(
-                selector.EntitySelectorConfig(domain=["binary_sensor", "input_boolean"])
-            ),
-            vol.Optional(CONF_ROOM_OVERRIDE_EXTERNAL, description=suggested(CONF_ROOM_OVERRIDE_EXTERNAL)): selector.EntitySelector(
-                selector.EntitySelectorConfig(domain=["switch", "input_boolean", "binary_sensor"])
-            ),
-        }
-        for profile in PROFILES:
-            _, mode_key = _profile_keys(profile)
-            fields[vol.Optional(mode_key, description=suggested(mode_key))] = selector.SelectSelector(
-                selector.SelectSelectorConfig(options=list(HVAC_MODES), mode=selector.SelectSelectorMode.DROPDOWN)
-            )
-        return vol.Schema(fields)
+    def _build_schema(self) -> vol.Schema:
+        schema = vol.Schema(
+            {
+                vol.Optional("styring"): data_entry_flow.section(
+                    vol.Schema(
+                        {
+                            vol.Optional(CONF_CLIMATE_ENTITIES): selector.EntitySelector(
+                                selector.EntitySelectorConfig(domain="climate", multiple=True)
+                            ),
+                            vol.Optional(CONF_PRESENCE_ENTITY): selector.EntitySelector(
+                                selector.EntitySelectorConfig(
+                                    domain=["person", "binary_sensor", "input_boolean"]
+                                )
+                            ),
+                            vol.Optional(CONF_DAYNIGHT_ENTITY): selector.EntitySelector(
+                                selector.EntitySelectorConfig(
+                                    domain=["binary_sensor", "input_boolean"]
+                                )
+                            ),
+                            vol.Optional(CONF_ROOM_OVERRIDE_EXTERNAL): selector.EntitySelector(
+                                selector.EntitySelectorConfig(
+                                    domain=["switch", "input_boolean", "binary_sensor"]
+                                )
+                            ),
+                        }
+                    )
+                ),
+                vol.Optional("moduser"): data_entry_flow.section(
+                    vol.Schema(
+                        {
+                            vol.Optional(f"{profile}_hvac_mode"): selector.SelectSelector(
+                                selector.SelectSelectorConfig(
+                                    options=list(HVAC_MODES),
+                                    mode=selector.SelectSelectorMode.DROPDOWN,
+                                )
+                            )
+                            for profile in PROFILES
+                        }
+                    )
+                ),
+            }
+        )
+        return self.add_suggested_values_to_schema(schema, self._suggested())

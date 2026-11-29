@@ -37,20 +37,25 @@ async def main():
         r = await session.post(BASE, headers=HDR, json={"handler": entry_id})
         flow = await r.json()
         check("options flow bygger skjema", flow.get("type") == "form", str(flow.get("type")))
-        fields = [f["name"] for f in flow.get("data_schema", [])]
-        check("temperaturfelter fjernet", all("temperature" not in f or "hvac" in f for f in fields)
-              and not any(f.endswith("_temperature") for f in fields), str(fields))
-        check("modusfelter finnes", sum(1 for f in fields if f.endswith("_hvac_mode")) == 4)
+        fields = [f for f in flow.get("data_schema", [])]
+        names = [f.get("name") for f in fields]
+        sec = {f.get("name"): f for f in fields if f.get("type") == "expandable"}
+        flat = [ff["name"] for f in fields for ff in f.get("schema", [])]
+        check("to seksjoner (styring + moduser)", sorted(names) == ["moduser", "styring"], str(names))
+        check("temperaturfelter fjernet", not any(str(f).endswith("_temperature") for f in flat), str(flat))
+        check("modusfelter i moduser-seksjonen",
+              sum(1 for f in sec.get("moduser", {}).get("schema", []) if str(f.get("name", "")).endswith("_hvac_mode")) == 4,
+              str([f.get("name") for f in sec.get("moduser", {}).get("schema", [])]))
 
         r = await session.post(f"{BASE}/{flow['flow_id']}", headers=HDR,
-                               json={"override_duration": 90, "away_hvac_mode": "off"})
+                               json={"moduser": {"away_hvac_mode": "off"}})
         res = await r.json()
         check("lagrer varighet + modus", res.get("type") == "create_entry", str(res.get("type")))
 
         # rydd: varighet tilbake til 120, modus fjernes
         r = await session.post(BASE, headers=HDR, json={"handler": entry_id})
         flow = await r.json()
-        r = await session.post(f"{BASE}/{flow['flow_id']}", headers=HDR, json={"override_duration": 120})
+        r = await session.post(f"{BASE}/{flow['flow_id']}", headers=HDR, json={"moduser": {}})
         await r.json()
 
 asyncio.run(main())
