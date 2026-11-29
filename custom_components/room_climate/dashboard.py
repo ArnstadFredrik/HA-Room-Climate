@@ -359,8 +359,10 @@ def _build_views(hass: HomeAssistant) -> list[dict]:
             {"type": "heading", "heading": "Profiler"},
             *[
                 {
-                    "type": "tile",
-                    "name": PROFILE_LABELS[profile],
+                    # shortcut-kort (ikke tile): tile krever entity og viser
+                    # «Konfigurasjonsfeil» for rene navigasjonsknapper.
+                    "type": "shortcut",
+                    "label": PROFILE_LABELS[profile],
                     "icon": PROFILE_ICONS[profile],
                     "vertical": True,
                     "tap_action": {
