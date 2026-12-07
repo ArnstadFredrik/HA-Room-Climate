@@ -80,6 +80,14 @@ def _pause_entity(hass: HomeAssistant, entry_id: str) -> str:
     )
 
 
+def _reset_pause_entity(hass: HomeAssistant, entry_id: str) -> str:
+    """Entity-id til rommets nullstill-pause-knapp, hvis opprettet."""
+    reg = entity_registry.async_get(hass)
+    return (
+        reg.async_get_entity_id("button", DOMAIN, f"{DOMAIN}_{entry_id}_reset_pause") or ""
+    )
+
+
 def _status_entity(hass: HomeAssistant, entry_id: str) -> str:
     """Entity-id til rommets status-sensor, hvis opprettet."""
     reg = entity_registry.async_get(hass)
@@ -154,6 +162,7 @@ def _build_views(hass: HomeAssistant) -> list[dict]:
                 "numbers": _number_entities(hass, entry.entry_id),  # [(profil, eid), ...]
                 "override": _room_override_entity(hass, entry.entry_id),
                 "pause": _pause_entity(hass, entry.entry_id),
+                "reset_pause": _reset_pause_entity(hass, entry.entry_id),
                 "status": _status_entity(hass, entry.entry_id),
             }
         )
@@ -245,7 +254,7 @@ def _build_views(hass: HomeAssistant) -> list[dict]:
                     ],
                 }
             )
-        if room.get("override") or room.get("pause") or room.get("status"):
+        if room.get("override") or room.get("pause") or room.get("status") or room.get("reset_pause"):
             styring = []
             if room.get("status"):
                 styring.append(
@@ -262,6 +271,14 @@ def _build_views(hass: HomeAssistant) -> list[dict]:
                         "entity": room["pause"],
                         "name": "Pause varighet",
                         "features": [{"type": "numeric-input", "style": "buttons"}],
+                    }
+                )
+            if room.get("reset_pause"):
+                styring.append(
+                    {
+                        "type": "tile",
+                        "entity": room["reset_pause"],
+                        "name": "Nullstill pause",
                     }
                 )
             sections.append(

@@ -51,6 +51,11 @@
       "room_status": {
         "name": "Status"
       }
+    },
+    "button": {
+      "reset_pause": {
+        "name": "Nullstill pause"
+      }
     }
   },
   "options": {

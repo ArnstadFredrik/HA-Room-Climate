@@ -11,6 +11,13 @@ Manuell endring (M3): temperatur-endring på en styrt entitet som ikke
 kommer fra oss (vi husker forventet temperatur per entitet) pauser automatisk
 styring for ROMMET i konfigurerbar tid. Når pausen utløper, gjenopprettes den
 aktive profilen. Override-bryter per rom (eller global) stopper all styring.
+
+Endring av PROFILtemperatur må ikke utløse pause: mens vår egen
+set_temperature er på vei (vi har sendt, entiteten har ikke bekreftet ennå)
+ignorerer vi avvik og aksepterer både ekko av gammel verdi og mellomtilstander.
+Først når entiteten rapporterer hverken den gamle eller den nye kommanderte
+verdien, teller det som manuell handling. Pausen kan nullstilles med
+rommets «Nullstill pause»-knapp (cancel_pause()).
 """
 
 from __future__ import annotations
@@ -68,6 +75,9 @@ class RoomClimateCoordinator:
         self._status_entities: list = []
         self.last_applied: dict[str, tuple[str | None, float | None]] = {}
         self.expected_temp: dict[str, float | None] = {}
+        # Pågående profil-endring per entitet: (ønsket temp, forrige temp).
+        # Ekko/mellomtilstander i dette vinduet er vår egen endring — ikke pause.
+        self.pending_apply: dict[str, tuple[float | None, float | None]] = {}
         self.pause_until: Any = None
         self._pause_unsub: Any = None
         self._unsub: list = []
@@ -285,13 +295,31 @@ class RoomClimateCoordinator:
     def _sensor_changed(self, event: Event) -> None:
         entity_id = event.data.get("entity_id")
         new_state = event.data.get("new_state")
+        if new_state is None:
+            return
+
+        # Pågående profil-endring? Alt entiteten rapporterer frem til den
+        # bekrefter måltemperaturen, er vår egen endring — aldri pause.
+        if entity_id in self.pending_apply:
+            target, previous = self.pending_apply[entity_id]
+            new_temp = new_state.attributes.get("temperature")
+            if new_temp is not None and new_temp == target:
+                self.pending_apply.pop(entity_id, None)
+                self.recalculate()
+            elif previous is not None and new_temp is not None and new_temp != previous:
+                # Hverken gammel eller ny kommandert verdi — en reell manuell
+                # endring mens overføringen pågikk.
+                self.pending_apply.pop(entity_id, None)
+                self._start_pause(entity_id, new_temp)
+            # Ellers: ekko av gammel verdi / overgangstilstand — ignorer
+            return
 
         # Manuell endring? Temperatur på styrt entitet avviker fra det vi
         # sist sendte → pauser styring for rommet.
-        if entity_id in self.expected_temp and new_state is not None:
+        if entity_id in self.expected_temp:
             new_temp = new_state.attributes.get("temperature")
             expected = self.expected_temp.get(entity_id)
-            if new_temp is not None and new_temp != expected:
+            if expected is not None and new_temp is not None and new_temp != expected:
                 self._start_pause(entity_id, new_temp)
                 return
 
@@ -323,6 +351,7 @@ class RoomClimateCoordinator:
     def _pause_expired(self, _now) -> None:
         self._pause_unsub = None
         self.pause_until = None
+        self.pending_apply.clear()
         # Tøm «sist sendt» så profilen gjenopprettes selv om ønsket er likt
         # det som var sist sendt før den manuelle endringen.
         self.last_applied.clear()
@@ -331,6 +360,26 @@ class RoomClimateCoordinator:
             self._options().get(CONF_NAME, self.entry.entry_id),
         )
         self.recalculate()
+
+    @callback
+    def cancel_pause(self) -> bool:
+        """Nullstill en aktiv pause — profilen gjenopprettes umiddelbart."""
+        if self.pause_until is None or dt_util.utcnow() >= self.pause_until:
+            return False
+        if self._pause_unsub is not None:
+            self._pause_unsub()
+            self._pause_unsub = None
+        self.pause_until = None
+        self.pending_apply.clear()
+        # Tøm «sist sendt» så profilen gjenopprettes selv om ønsket er likt
+        # det som ble satt før pausen.
+        self.last_applied.clear()
+        _LOGGER.info(
+            "%s: pause nullstilt — gjenoppretter aktiv profil",
+            self._options().get(CONF_NAME, self.entry.entry_id),
+        )
+        self.recalculate()
+        return True
 
     @callback
     def _tick(self, now) -> None:
@@ -389,10 +438,15 @@ class RoomClimateCoordinator:
                 data["hvac_mode"] = mode
 
             self.last_applied[entity_id] = desired
+            previous = self.expected_temp.get(entity_id)
             # Husk hva vi forventer at entiteten rapporterer, slik at vår egen
             # state-endring ikke tolkes som manuell handling.
             self.expected_temp[entity_id] = temp
             if len(data) > 1:
+                if "temperature" in data:
+                    # Vår egen profil-endring er på vei: ignorer ekko- og
+                    # mellomtilstander frem til målet er bekreftet.
+                    self.pending_apply[entity_id] = (temp, previous)
                 _LOGGER.info(
                     "%s: setter %s → temp=%s modus=%s",
                     room,
