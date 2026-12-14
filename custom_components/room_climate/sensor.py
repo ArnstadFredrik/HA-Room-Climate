@@ -34,7 +34,7 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     coordinator: RoomClimateCoordinator = hass.data[DOMAIN][entry.entry_id]
-    async_add_entities([RoomStatusSensor(coordinator, entry)])
+    async_add_entities([RoomStatusSensor(coordinator, entry), PauseRemainingSensor(coordinator, entry)])
 
 
 class RoomStatusSensor(SensorEntity):
@@ -79,3 +79,34 @@ class RoomStatusSensor(SensorEntity):
             and dt_util.utcnow() < c.pause_until,
             "pause_til": c.pause_until.isoformat() if c.pause_until else None,
         }
+
+
+class PauseRemainingSensor(SensorEntity):
+    """Gjenværende pausetid for rommet, i hele minutter (0 = ingen pause)."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "pause_remaining"
+    _attr_should_poll = False
+    _attr_native_unit_of_measurement = "min"
+    _attr_icon = "mdi:timer-pause-outline"
+    _attr_device_info = None  # settes i __init__
+
+    def __init__(self, coordinator: RoomClimateCoordinator, entry: ConfigEntry) -> None:
+        self._coordinator = coordinator
+        self._entry = entry
+        self._attr_unique_id = f"{DOMAIN}_{entry.entry_id}_pause_remaining"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, f"room_{entry.entry_id}")}
+        )
+
+    async def async_added_to_hass(self) -> None:
+        self._coordinator.register_status(self)
+        self.async_write_ha_state()
+
+    @property
+    def native_value(self) -> int:
+        return self._coordinator.pause_remaining_minutes()
+
+    @property
+    def available(self) -> bool:
+        return True

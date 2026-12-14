@@ -188,12 +188,20 @@ def main() -> None:
     check("manuell endring utløste pause", c.pause_until is not None)
     check("status er pause", c.status_state() == "pause")
     pause_val = c.pause_until
+    # 3b) Gjenværende pausetid
+    remaining = c.pause_remaining_minutes()
+    check("gjenværende pausetid > 0 under pause", remaining > 0)
+    check(
+        "gjenværende pausetid er ~pause-varigheten (120 min)",
+        119 <= remaining <= 120,
+    )
 
     # 5) cancel_pause() nullstiller og gjenoppretter profilen
     calls_before = len(hass.service_calls)
     did = c.cancel_pause()
     check("cancel_pause returnerte True", did is True)
     check("pause_until nullstilt", c.pause_until is None)
+    check("gjenværende pausetid = 0 etter nullstilling", c.pause_remaining_minutes() == 0)
     check("cancel_pause uten pause returnerer False", c.cancel_pause() is False)
     check("cancel_pause gjenopprettet profilen", len(hass.service_calls) == calls_before + 1)
     check("status er ikke lenger pause", c.status_state() == "dag")

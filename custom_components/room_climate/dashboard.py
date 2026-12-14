@@ -96,6 +96,14 @@ def _status_entity(hass: HomeAssistant, entry_id: str) -> str:
     )
 
 
+def _pause_remaining_entity(hass: HomeAssistant, entry_id: str) -> str:
+    """Entity-id til rommets gjenværende-pausetid-sensor, hvis opprettet."""
+    reg = entity_registry.async_get(hass)
+    return (
+        reg.async_get_entity_id("sensor", DOMAIN, f"{DOMAIN}_{entry_id}_pause_remaining") or ""
+    )
+
+
 def _slug(text: str) -> str:
     """URL-trygt, ascii-sluget navn («Kjøkken» → «kjokken»)."""
     replaced = (
@@ -163,6 +171,7 @@ def _build_views(hass: HomeAssistant) -> list[dict]:
                 "override": _room_override_entity(hass, entry.entry_id),
                 "pause": _pause_entity(hass, entry.entry_id),
                 "reset_pause": _reset_pause_entity(hass, entry.entry_id),
+                "pause_remaining": _pause_remaining_entity(hass, entry.entry_id),
                 "status": _status_entity(hass, entry.entry_id),
             }
         )
@@ -254,7 +263,7 @@ def _build_views(hass: HomeAssistant) -> list[dict]:
                     ],
                 }
             )
-        if room.get("override") or room.get("pause") or room.get("status") or room.get("reset_pause"):
+        if room.get("override") or room.get("pause") or room.get("status") or room.get("reset_pause") or room.get("pause_remaining"):
             styring = []
             if room.get("status"):
                 styring.append(
@@ -271,6 +280,14 @@ def _build_views(hass: HomeAssistant) -> list[dict]:
                         "entity": room["pause"],
                         "name": "Pause varighet",
                         "features": [{"type": "numeric-input", "style": "buttons"}],
+                    }
+                )
+            if room.get("pause_remaining"):
+                styring.append(
+                    {
+                        "type": "tile",
+                        "entity": room["pause_remaining"],
+                        "name": "Gjenværende pausetid",
                     }
                 )
             if room.get("reset_pause"):

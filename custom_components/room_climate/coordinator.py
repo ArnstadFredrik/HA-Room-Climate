@@ -275,6 +275,15 @@ class RoomClimateCoordinator:
         except (TypeError, ValueError):
             return DEFAULT_OVERRIDE_DURATION
 
+    def pause_remaining_minutes(self) -> int:
+        """Gjenværende pausetid i hele minutter (0 når ingen pause er aktiv)."""
+        if self.pause_until is None:
+            return 0
+        rest = (self.pause_until - dt_util.utcnow()).total_seconds()
+        if rest <= 0:
+            return 0
+        return int(rest // 60) + (1 if rest % 60 else 0)
+
     def profile_temperature(self, profile: str) -> float | None:
         """Setpunkt fra number-entitet, ellers options-verdi (fallback)."""
         number = self.number_entities.get(profile)
