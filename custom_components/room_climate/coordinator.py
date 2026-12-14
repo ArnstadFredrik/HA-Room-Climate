@@ -307,6 +307,13 @@ class RoomClimateCoordinator:
         if new_state is None:
             return
 
+        # Pause aktiv? Rommet er under manuell kontroll — alle temp-rapporter
+        # nå er del av den manuelle styringen (også reine attributt-opp-
+        # dateringer som current_temperature/hvac_action) og må verken
+        # forlenge eller restarte pausen.
+        if self.pause_until is not None and dt_util.utcnow() < self.pause_until:
+            return
+
         # Pågående profil-endring? Alt entiteten rapporterer frem til den
         # bekrefter måltemperaturen, er vår egen endring — aldri pause.
         if entity_id in self.pending_apply:
@@ -339,6 +346,8 @@ class RoomClimateCoordinator:
         minutes = self.pause_minutes()
         if minutes <= 0:
             return  # 0 = pause-funksjonen er av
+        if self.pause_until is not None and dt_util.utcnow() < self.pause_until:
+            return  # allerede i pause — aldri restart nedtellingen
         if self._pause_unsub is not None:
             self._pause_unsub()
             self._pause_unsub = None
@@ -361,6 +370,10 @@ class RoomClimateCoordinator:
         self._pause_unsub = None
         self.pause_until = None
         self.pending_apply.clear()
+        # Tøm også «forventet temp» — den peker på verdien fra før pausen,
+        # og den manuelle verdien entiteten fortsatt rapporterer ville ellers
+        # blitt tolket som ny manuell endring (kappløp rett etter utløp).
+        self.expected_temp.clear()
         # Tøm «sist sendt» så profilen gjenopprettes selv om ønsket er likt
         # det som var sist sendt før den manuelle endringen.
         self.last_applied.clear()
@@ -380,6 +393,7 @@ class RoomClimateCoordinator:
             self._pause_unsub = None
         self.pause_until = None
         self.pending_apply.clear()
+        self.expected_temp.clear()  # samme kappløp-vern som ved pause-utløp
         # Tøm «sist sendt» så profilen gjenopprettes selv om ønsket er likt
         # det som ble satt før pausen.
         self.last_applied.clear()

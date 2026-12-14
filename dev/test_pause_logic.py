@@ -195,6 +195,18 @@ def main() -> None:
         "gjenværende pausetid er ~pause-varigheten (120 min)",
         119 <= remaining <= 120,
     )
+    # 3c) Regresjon: state-endringer under pause skal IKKE restarte/forlenge
+    c._sensor_changed(_state_event("climate.stue", 19.5))
+    check(
+        "attributt-oppdatering under pause (samme temp) endrer ikke pause_until",
+        c.pause_until == pause_val,
+    )
+    c._sensor_changed(_state_event("climate.stue", 21.0))
+    check(
+        "ny manuell temp under pause forlenger ikke pausen",
+        c.pause_until == pause_val,
+    )
+    check("gjenværende pausetid uendret etter hendelser under pause", c.pause_remaining_minutes() == remaining)
 
     # 5) cancel_pause() nullstiller og gjenoppretter profilen
     calls_before = len(hass.service_calls)
